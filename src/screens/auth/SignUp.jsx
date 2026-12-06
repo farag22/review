@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { PrimaryButton, TextField } from "../../components/ui";
 import { useAuth, resolveEmailAndPhone } from "../../context/AuthContext";
 
@@ -134,7 +134,7 @@ export default function SignUp() {
         <div className="flex-1" />
 
         <p className="text-[11px] text-ink/45 leading-5">
-          بالضغط على "إنشاء حساب" أنت توافق على شروط الاستخدام وسياسة الخصوصية
+          بالضغط على "إنشاء حساب" أنت توافق على <Link to="/terms" className="underline text-brand-600">شروط الاستخدام</Link> و<Link to="/privacy" className="underline text-brand-600">سياسة الخصوصية</Link>
         </p>
 
         <PrimaryButton

@@ -16,9 +16,6 @@ export default function Landing() {
             <Link to="/captain" className="h-9 px-3 rounded-full border border-white/15 hover:bg-white/10">
               دخول الكابتن
             </Link>
-            <Link to="/admin" className="h-9 px-3 rounded-full border border-white/15 hover:bg-white/10">
-              الإدارة
-            </Link>
           </nav>
         </div>
       </header>
@@ -28,11 +25,11 @@ export default function Landing() {
           <div>
             <p className="text-emerald-300 text-[12px] font-bold tracking-[0.2em]">نقل ذكي محلي</p>
             <h1 className="mt-3 text-[32px] md:text-[44px] leading-tight font-extrabold">
-              رحلتك في سوهاج والقليوبية
+              رحلتك في القليوبية
               <span className="block text-emerald-400">آمنة وسريعة</span>
             </h1>
             <p className="mt-4 text-white/70 text-[15px] leading-8 max-w-xl">
-              ساحل درايف خدمة نقل ذكي تربط الركاب بالكباتن القريبين لحجز سيارة أو توك توك أو سكوتر داخل سوهاج والقليوبية، مع تسعير واضح وتتبع مباشر.
+              ساحل درايف خدمة نقل ذكي تربط الركاب بالكباتن القريبين لحجز سيارة أو توك توك أو سكوتر داخل محافظة القليوبية، مع تسعير واضح وتتبع مباشر.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <a
@@ -66,11 +63,11 @@ export default function Landing() {
             <div className="pt-2 grid grid-cols-2 gap-3 text-center">
               <div className="rounded-2xl bg-black/20 p-4">
                 <p className="text-[11px] text-white/50">التغطية</p>
-                <p className="font-extrabold mt-1">سوهاج</p>
+                <p className="font-extrabold mt-1">القليوبية</p>
               </div>
               <div className="rounded-2xl bg-black/20 p-4">
-                <p className="text-[11px] text-white/50">والتوسع</p>
-                <p className="font-extrabold mt-1">القليوبية</p>
+                <p className="text-[11px] text-white/50">الخدمة</p>
+                <p className="font-extrabold mt-1">سيارة · توك توك · سكوتر</p>
               </div>
             </div>
           </div>
@@ -118,6 +115,10 @@ export default function Landing() {
           </div>
         </section>
       </main>
+      <footer className="max-w-5xl mx-auto px-5 pb-10 text-[13px] text-white/50 flex gap-4">
+        <Link to="/terms" className="underline">شروط الاستخدام</Link>
+        <Link to="/privacy" className="underline">سياسة الخصوصية</Link>
+      </footer>
     </div>
   );
 }

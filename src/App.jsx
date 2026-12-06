@@ -37,6 +37,8 @@ import CaptainDashboard from "./screens/captain/CaptainDashboard";
 import CaptainActiveRide from "./screens/captain/CaptainActiveRide";
 import CaptainDebt from "./screens/captain/CaptainDebt";
 
+import Terms from "./screens/legal/Terms";
+import Privacy from "./screens/legal/Privacy";
 import AdminSignIn from "./screens/admin/AdminSignIn";
 import AdminDashboard from "./screens/admin/AdminDashboard";
 import PricingSettings from "./screens/admin/PricingSettings";
@@ -101,6 +103,8 @@ export default function App() {
     <AppFrame>
         <Routes>
           <Route path="/landing" element={<Landing />} />
+          <Route path="/terms" element={<Terms />} />
+          <Route path="/privacy" element={<Privacy />} />
           <Route
             path="/"
             element={

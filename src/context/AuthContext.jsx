@@ -21,7 +21,6 @@ export function AuthProvider({ children }) {
       return "guest";
     }
 
-    const metaRole = String(user.user_metadata?.role || "").toLowerCase();
     let profileRow = null;
     let driverRow = null;
     let profileError = null;
@@ -53,23 +52,22 @@ export function AuthProvider({ children }) {
       id: user.id,
       full_name: user.user_metadata?.full_name || "",
       phone: user.user_metadata?.phone || "",
-      role: metaRole || "rider",
+      role: "rider",
     };
-    if (!profileRow && !driverRow && metaRole !== "captain" && metaRole !== "admin") {
+    if (!profileRow && !driverRow) {
       await supabase.from("profiles").upsert({
         id: user.id,
         full_name: user.user_metadata?.full_name || user.user_metadata?.name || "",
         phone: user.user_metadata?.phone || null,
         avatar_url: user.user_metadata?.avatar_url || user.user_metadata?.picture || null,
-        role: "rider",
       });
     }
     setProfile(nextProfile);
     setDriver(driverRow || null);
 
     let type = "rider";
-    if (isAdminUser(user, nextProfile?.role) || metaRole === "admin") type = "admin";
-    else if (driverRow || nextProfile?.role === "captain" || metaRole === "captain") type = "captain";
+    if (isAdminUser(user, nextProfile?.role)) type = "admin";
+    else if (driverRow || nextProfile?.role === "captain") type = "captain";
     setAccountType(type);
     return type;
   }
@@ -164,14 +162,13 @@ export function AuthProvider({ children }) {
     const { data, error } = await supabase.auth.signUp({
       email: identity.email,
       password,
-      options: { data: { full_name: fullName, phone: identity.phone, role: "rider" } },
+      options: { data: { full_name: fullName, phone: identity.phone } },
     });
     if (!error && data.user) {
       await supabase.from("profiles").upsert({
         id: data.user.id,
         full_name: fullName,
         phone: identity.phone,
-        role: "rider",
       });
     }
     return { data, error: error ? { ...error, message: authErrorMessage(error) } : null };
@@ -193,7 +190,6 @@ export function AuthProvider({ children }) {
     const meta = {
       full_name: fullName,
       phone: identity.phone,
-      role: "captain",
       car_model: carModel || null,
       plate_number: plateNumber || null,
       ride_type: rideType || null,
@@ -208,7 +204,6 @@ export function AuthProvider({ children }) {
         id: data.user.id,
         full_name: fullName,
         phone: identity.phone,
-        role: "captain",
       });
       await supabase.from("drivers").upsert(
         {
@@ -282,7 +277,6 @@ export function AuthProvider({ children }) {
         id: user.id,
         full_name: fullName,
         phone: nextPhone,
-        role: profile?.role || (accountType === "captain" ? "captain" : accountType === "admin" ? "admin" : "rider"),
       })
       .select("id, full_name, phone, role, avatar_url")
       .single();

@@ -3,12 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { PrimaryButton, TextField } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { supabase } from "../../lib/supabase";
-import { ensureAdminProfile, isAdminUser } from "../../lib/admin";
+import { isAdminUser } from "../../lib/admin";
 
 export default function AdminSignIn() {
   const navigate = useNavigate();
   const { signInWithEmail, refreshAccount } = useAuth();
-  const [email, setEmail] = useState("Farag20014@gmail.com");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -30,8 +30,6 @@ export default function AdminSignIn() {
       return;
     }
 
-    await ensureAdminProfile(user);
-
     const { data: profile } = await supabase
       .from("profiles")
       .select("id, role")
@@ -40,7 +38,7 @@ export default function AdminSignIn() {
 
     setLoading(false);
     if (!isAdminUser(user, profile?.role)) {
-      setError("هذا الحساب ليس حساب إدارة. استخدم Farag20014@gmail.com");
+      setError("هذا الحساب ليس حساب إدارة");
       return;
     }
     await refreshAccount(data?.session);

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { PrimaryButton, TextField } from "../../components/ui";
 import { useAuth, resolveEmailAndPhone } from "../../context/AuthContext";
 import { rideTypeLabel } from "../../lib/geo";
@@ -176,6 +176,9 @@ export default function CaptainSignUp() {
 
         <div className="flex-1" />
 
+        <p className="text-[11px] text-ink/45 leading-5">
+          بالضغط على التسجيل أنت توافق على <Link to="/terms" className="underline text-brand-600">شروط الاستخدام</Link> و<Link to="/privacy" className="underline text-brand-600">سياسة الخصوصية</Link>
+        </p>
         <PrimaryButton type="submit" disabled={loading}>
           {loading ? "جاري الإنشاء..." : "إنشاء حساب كابتن"}
         </PrimaryButton>
