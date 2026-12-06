@@ -101,7 +101,11 @@ export default function FindingDriver() {
         </p>
         {nearbyCount > 0 ? (
           <p className="text-center text-brand-700 text-[12px] font-bold mt-1">
-            {nearbyCount} {nearbyCount === 1 ? "كابتن" : "كباتن"} قريبون منك الآن
+            {nearbyCount === 1
+              ? "كابتن واحد قريب منك الآن"
+              : nearbyCount === 2
+                ? "كابتنان قريبان منك الآن"
+                : `${nearbyCount} كباتن قريبون منك الآن`}
           </p>
         ) : null}
 

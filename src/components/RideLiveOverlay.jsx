@@ -21,7 +21,7 @@ export default function RideLiveOverlay({
 
   return (
     <>
-      <div className="absolute top-4 left-4 right-4 z-20 flex items-center justify-between pointer-events-none">
+      <div className="absolute top-4 left-4 right-4 z-20 flex items-center justify-between pointer-events-none pr-14">
         <span className="sd-overlay-btn bg-white/95 shadow-card rounded-full px-3 h-9 flex items-center text-[12px] font-bold">
           {badge}
         </span>

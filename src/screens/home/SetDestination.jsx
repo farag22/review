@@ -180,7 +180,7 @@ export default function SetDestination() {
         <Chip active={tab === "fav"} onClick={() => setTab("fav")}>المفضلة</Chip>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-5 mt-3 space-y-1">
+      <div className="flex-1 overflow-y-auto px-5 mt-3 space-y-1 pb-24">
         {query.trim().length >= 2 && !searching && !results.length ? (
           <p className="text-[13px] text-ink/45 py-4">لا توجد نتائج. جرّب اسم مدينة أو شارع أو معلم.</p>
         ) : null}

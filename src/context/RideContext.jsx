@@ -3,6 +3,7 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "./AuthContext";
 import {
   calcFare,
+  DEFAULT_LOCATION,
   geoErrorMessage,
   getCurrentCoords,
   getFareProfile,
@@ -108,6 +109,8 @@ export function RideProvider({ children }) {
       (err) => {
         setGpsReady(false);
         setLocationError(geoErrorMessage(err));
+        // بدون إذن الموقع: موقع افتراضي في بنها حتى تعمل الخريطة والكباتن القريبون
+        setPickup((prev) => (prev?.lat ? prev : { ...DEFAULT_LOCATION }));
       }
     );
     return stop;
