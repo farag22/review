@@ -502,3 +502,91 @@ export function calcFare(rideType, distanceKm, durationMin) {
   const raw = profile.base + distanceCost + mins * profile.perMin;
   return Math.max(profile.minFare, Math.round(raw));
 }
+
+// =========================================================================
+// منطقة الخدمة: محافظة القليوبية فقط + أدوات تتبع المسار المباشر
+// =========================================================================
+
+export function isInQalyubia(lat, lng) {
+  const la = Number(lat);
+  const ln = Number(lng);
+  return (
+    Number.isFinite(la) &&
+    Number.isFinite(ln) &&
+    la >= QALYUBIA_BBOX.south &&
+    la <= QALYUBIA_BBOX.north &&
+    ln >= QALYUBIA_BBOX.west &&
+    ln <= QALYUBIA_BBOX.east
+  );
+}
+
+// حدود تحريك الخريطة (بهامش بسيط حول المحافظة حتى تظهر الحواف بشكل طبيعي)
+export const QALYUBIA_MAX_BOUNDS = [
+  [QALYUBIA_BBOX.south - 0.08, QALYUBIA_BBOX.west - 0.1],
+  [QALYUBIA_BBOX.north + 0.08, QALYUBIA_BBOX.east + 0.1],
+];
+
+export const OUT_OF_AREA_MSG = "الخدمة متاحة حاليًا داخل محافظة القليوبية فقط";
+
+function pathPoints(path) {
+  return (path || []).map((p) => (Array.isArray(p) ? { lat: Number(p[0]), lng: Number(p[1]) } : { lat: Number(p.lat), lng: Number(p.lng) }));
+}
+
+function pathLengthKm(arr) {
+  let d = 0;
+  for (let i = 1; i < arr.length; i += 1) {
+    d += haversineKm({ lat: arr[i - 1][0], lng: arr[i - 1][1] }, { lat: arr[i][0], lng: arr[i][1] });
+  }
+  return d;
+}
+
+/**
+ * يثبّت موقع (مثل موقع الكابتن) على أقرب نقطة من خط المسار،
+//  ويرجع الجزء المتبقي والجزء المقطوع من المسار — مثل خط أوبر الذي "يقصر" مع الحركة.
+ */
+export function snapToRoute(path, point) {
+  if (!path || path.length < 2 || !point || point.lat == null || point.lng == null) return null;
+  const pts = pathPoints(path);
+  const kx = 111320 * Math.cos((point.lat * Math.PI) / 180);
+  const ky = 110540;
+  let best = { d2: Infinity, seg: 0, t: 0 };
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const ax = (pts[i].lng - point.lng) * kx;
+    const ay = (pts[i].lat - point.lat) * ky;
+    const bx = (pts[i + 1].lng - point.lng) * kx;
+    const by = (pts[i + 1].lat - point.lat) * ky;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    let t = len2 ? ((0 - ax) * dx + (0 - ay) * dy) / len2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const cx = ax + t * dx;
+    const cy = ay + t * dy;
+    const d2 = cx * cx + cy * cy;
+    if (d2 < best.d2) best = { d2, seg: i, t };
+  }
+  const a = pts[best.seg];
+  const b = pts[best.seg + 1];
+  const snapped = { lat: a.lat + (b.lat - a.lat) * best.t, lng: a.lng + (b.lng - a.lng) * best.t };
+  const remainingPath = [[snapped.lat, snapped.lng], ...pts.slice(best.seg + 1).map((p) => [p.lat, p.lng])];
+  const traveledPath = [...pts.slice(0, best.seg + 1).map((p) => [p.lat, p.lng]), [snapped.lat, snapped.lng]];
+  return {
+    snapped,
+    remainingPath,
+    traveledPath,
+    remainingKm: pathLengthKm(remainingPath),
+    traveledKm: pathLengthKm(traveledPath),
+    distanceFromRouteM: Math.sqrt(best.d2),
+  };
+}
+
+// وقت وصول تقديري من مسافة متبقية (نفس متوسط السرعة المستخدم في التطبيق: 28 كم/س)
+export function remainingEtaMin(remainingKm) {
+  return minutesOnly((Math.max(0, Number(remainingKm) || 0) / 28) * 60);
+}
+
+// تنسيق وقت الوصول بالساعة مثل "11:45 م"
+export function formatArrivalClock(etaMin) {
+  const d = new Date(Date.now() + minutesOnly(etaMin) * 60000);
+  return d.toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2-digit" });
+}

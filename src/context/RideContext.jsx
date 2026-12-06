@@ -8,6 +8,8 @@ import {
   getFareProfile,
   getRoute,
   haversineKm,
+  isInQalyubia,
+  OUT_OF_AREA_MSG,
   minutesOnly,
   reverseGeocode,
   rideTypeLabel,
@@ -271,6 +273,9 @@ export function RideProvider({ children }) {
   async function requestRide({ scheduledAt } = {}) {
     if (!user?.id) throw new Error("سجّل الدخول أولاً");
     if (!destination?.lat) throw new Error("حدد الوجهة أولاً");
+    if (!isInQalyubia(pickup?.lat, pickup?.lng) || !isInQalyubia(destination?.lat, destination?.lng)) {
+      throw new Error(OUT_OF_AREA_MSG);
+    }
     const option = rideOptions.find((item) => item.id === selectedRide?.id) || rideOptions[0];
     if (!option) throw new Error("اختر نوع الرحلة");
 

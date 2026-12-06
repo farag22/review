@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { formatDistance, formatMinutes } from "../lib/geo";
+import { formatDistance, formatMinutes, QALYUBIA_MAX_BOUNDS } from "../lib/geo";
 
 const TILE_LAYERS = [
   {
@@ -90,6 +90,53 @@ function carIcon(heading) {
   });
 }
 
+
+const VEHICLE_GLYPHS = {
+  car: "🚗", economy: "🚗", saver: "🚗", comfort: "🚗", masseya: "🚗",
+  tuktuk: "🛺", motorcycle: "🏍️", moto: "🏍️", scooter: "🛵",
+};
+
+function vehicleGlyph(type) {
+  return VEHICLE_GLYPHS[String(type || "").toLowerCase()] || "🚗";
+}
+
+// أيقونة كابتن قريب (قبل الطلب): دائرة بيضاء صغيرة بدون أي بيانات شخصية
+function nearbyCarIcon(type, heading) {
+  const rot = Number.isFinite(Number(heading)) ? Number(heading) : 0;
+  return L.divIcon({
+    className: "sd-marker",
+    html: `<div style="width:30px;height:30px;transform:rotate(${rot}deg);transition:transform .3s ease-out">
+      <div style="width:30px;height:30px;border-radius:50%;background:#fff;border:1.5px solid rgba(15,23,42,.12);
+        box-shadow:0 3px 8px rgba(15,23,42,.25);display:flex;align-items:center;justify-content:center;font-size:15px">
+        ${vehicleGlyph(type)}
+      </div>
+    </div>`,
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+  });
+}
+
+// أيقونة الكابتن المعيّن لغير السيارة (توك توك / موتوسيكل / سكوتر)
+function driverVehicleIcon(type, heading) {
+  const rot = Number.isFinite(Number(heading)) ? Number(heading) : 0;
+  return L.divIcon({
+    className: "sd-marker",
+    html: `<div style="width:40px;height:40px;transform:rotate(${rot}deg);filter:drop-shadow(0 4px 8px rgba(15,23,42,.35))">
+      <div style="width:40px;height:40px;border-radius:50%;background:#1d4ed8;border:2.5px solid #fff;
+        display:flex;align-items:center;justify-content:center;font-size:19px">
+        ${vehicleGlyph(type)}
+      </div>
+    </div>`,
+    iconSize: [40, 40],
+    iconAnchor: [20, 20],
+  });
+}
+
+function isCarType(type) {
+  const g = vehicleGlyph(type);
+  return g === "🚗";
+}
+
 function requestIcon(label) {
   return L.divIcon({
     className: "sd-marker",
@@ -128,6 +175,9 @@ export default function MapView({
   routeWeight = 5,
   enableRotation = false,
   orientToVehicle = false,
+  nearbyCaptains = [],
+  secondaryPath = null,
+  driverType = null,
 }) {
   const wrapRef = useRef(null);
   const mapRef = useRef(null);
@@ -149,8 +199,9 @@ export default function MapView({
   const pickupDragRef = useRef(onPickupDrag);
   const destDragRef = useRef(onDestinationDrag);
   const pinClickRef = useRef(onRidePinClick);
-  const pointsRef = useRef({ pickup, destination, driver, path, userLocation, ridePins });
+  const pointsRef = useRef({ pickup, destination, driver, path, userLocation, ridePins, secondaryPath });
   const animationRef = useRef(null);
+  const captainsRef = useRef(new Map());
   const followEnabledRef = useRef(Boolean(follow));
   const rotationRef = useRef(0);
   const rotationInitializedRef = useRef(false);
@@ -161,7 +212,7 @@ export default function MapView({
   pickupDragRef.current = onPickupDrag;
   destDragRef.current = onDestinationDrag;
   pinClickRef.current = onRidePinClick;
-  pointsRef.current = { pickup, destination, driver, path, userLocation, ridePins };
+  pointsRef.current = { pickup, destination, driver, path, userLocation, ridePins, secondaryPath };
 
   const pickupKey = pointKey(pickup);
   const destinationKey = pointKey(destination);
@@ -169,6 +220,7 @@ export default function MapView({
   const userKey = pointKey(userLocation);
   const pathKey = routePathKey(path);
   const requestsKey = pinsKey(ridePins);
+  const secondaryKey = routePathKey(secondaryPath);
   const headingKey = Number.isFinite(driver?.heading) ? Math.round(driver.heading) : 0;
 
   useEffect(() => {
@@ -177,6 +229,9 @@ export default function MapView({
     const map = L.map(wrapRef.current, {
       zoomControl: false,
       attributionControl: true,
+      minZoom: 10,
+      maxBounds: QALYUBIA_MAX_BOUNDS,
+      maxBoundsViscosity: 0.85,
       dragging: interactive,
       scrollWheelZoom: interactive,
       doubleClickZoom: interactive,
@@ -266,6 +321,10 @@ export default function MapView({
       wrapRef.current?.removeEventListener("touchmove", onTouchMove);
       wrapRef.current?.removeEventListener("touchend", onTouchEnd);
       ro.disconnect();
+      captainsRef.current.forEach((entry) => {
+        if (entry.anim) cancelAnimationFrame(entry.anim);
+      });
+      captainsRef.current.clear();
       map.remove();
       mapRef.current = null;
       if (animationRef.current) cancelAnimationFrame(animationRef.current);
@@ -306,7 +365,7 @@ export default function MapView({
     const map = mapRef.current;
     const layers = layersRef.current;
     if (!map || !layers.markers) return;
-    const { pickup, destination, driver, path, userLocation, ridePins } = pointsRef.current;
+    const { pickup, destination, driver, path, userLocation, ridePins, secondaryPath } = pointsRef.current;
 
     function upsert(kind, point, icon, draggable, onDrag) {
       if (!point || point.lat == null || point.lng == null) {
@@ -370,7 +429,10 @@ export default function MapView({
       Boolean(destDragRef.current),
       (pt) => destDragRef.current?.(pt)
     );
-    upsert("driver", driver, carIcon(driver?.heading), false);
+    const driverIcon = driverType && !isCarType(driverType)
+      ? driverVehicleIcon(driverType, driver?.heading)
+      : carIcon(driver?.heading);
+    upsert("driver", driver, driverIcon, false);
 
     if (showAccuracy && gpsPoint?.accuracy > 8 && gpsPoint.accuracy < 250) {
       if (layers.accuracy) {
@@ -419,6 +481,25 @@ export default function MapView({
       if (layers.routeGlow) map.removeLayer(layers.routeGlow);
       layers.route = null;
       layers.routeGlow = null;
+    }
+
+    // مسار ثانوي باهت (مثل مسار الوجهة أثناء قدوم الكابتن، أو الجزء المقطوع من الرحلة)
+    if (secondaryPath?.length > 1) {
+      if (layers.secondary) {
+        layers.secondary.setLatLngs(secondaryPath);
+      } else {
+        layers.secondary = L.polyline(secondaryPath, {
+          color: "#94a3b8",
+          weight: 4,
+          opacity: 0.65,
+          dashArray: "1 8",
+          lineCap: "round",
+          lineJoin: "round",
+        }).addTo(map);
+      }
+    } else if (layers.secondary) {
+      map.removeLayer(layers.secondary);
+      layers.secondary = null;
     }
 
     layers.pins.clearLayers();
@@ -471,7 +552,67 @@ export default function MapView({
     } else if (userLocation?.lat != null && !destination?.lat && !pickup?.lat) {
       map.setView([userLocation.lat, userLocation.lng], map.getZoom() || 16, { animate: true });
     }
-  }, [pickupKey, destinationKey, driverKey, userKey, pathKey, requestsKey, headingKey, showAccuracy, routeColor, routeGlowColor, routeWeight]);
+  }, [pickupKey, destinationKey, driverKey, userKey, pathKey, requestsKey, secondaryKey, headingKey, showAccuracy, routeColor, routeGlowColor, routeWeight, driverType]);
+
+
+  // مزامنة علامات الكباتن القريبين (قبل الطلب) — بدون أسماء أو بيانات، بحركة ناعمة
+  const captainsSig = (nearbyCaptains || [])
+    .map((c) => `${c.id}:${Number(c.lat).toFixed(5)},${Number(c.lng).toFixed(5)}:${Math.round(Number(c.heading) || 0)}:${c.type || ""}`)
+    .join("|");
+  const captainsLatestRef = useRef(nearbyCaptains);
+  captainsLatestRef.current = nearbyCaptains;
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const store = captainsRef.current;
+    const seen = new Set();
+    (captainsLatestRef.current || []).forEach((c) => {
+      if (c.lat == null || c.lng == null) return;
+      const id = String(c.id);
+      seen.add(id);
+      const target = [Number(c.lat), Number(c.lng)];
+      const existing = store.get(id);
+      if (existing) {
+        const from = existing.marker.getLatLng();
+        if (Math.abs(from.lat - target[0]) > 1e-6 || Math.abs(from.lng - target[1]) > 1e-6) {
+          if (existing.anim) cancelAnimationFrame(existing.anim);
+          const startedAt = performance.now();
+          const duration = 1400;
+          const animate = (now) => {
+            const progress = Math.min(1, (now - startedAt) / duration);
+            const eased = progress * (2 - progress);
+            existing.marker.setLatLng([
+              from.lat + (target[0] - from.lat) * eased,
+              from.lng + (target[1] - from.lng) * eased,
+            ]);
+            if (progress < 1) existing.anim = requestAnimationFrame(animate);
+            else existing.anim = null;
+          };
+          existing.anim = requestAnimationFrame(animate);
+        }
+        if (existing.heading !== c.heading || existing.type !== c.type) {
+          existing.marker.setIcon(nearbyCarIcon(c.type, c.heading));
+          existing.heading = c.heading;
+          existing.type = c.type;
+        }
+      } else {
+        const marker = L.marker(target, {
+          icon: nearbyCarIcon(c.type, c.heading),
+          interactive: false,
+          keyboard: false,
+        }).addTo(map);
+        store.set(id, { marker, anim: null, heading: c.heading, type: c.type });
+      }
+    });
+    Array.from(store.keys()).forEach((id) => {
+      if (seen.has(id)) return;
+      const entry = store.get(id);
+      if (entry.anim) cancelAnimationFrame(entry.anim);
+      map.removeLayer(entry.marker);
+      store.delete(id);
+    });
+  }, [captainsSig]);
 
   function recenter() {
     const map = mapRef.current;

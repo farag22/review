@@ -1,16 +1,21 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import MapView from "../../components/MapView";
 import RideLiveOverlay from "../../components/RideLiveOverlay";
+import RideStageBar from "../../components/RideStageBar";
 import { PrimaryButton } from "../../components/ui";
 import { useRide } from "../../context/RideContext";
-import { formatMinutes, haversineKm, minutesOnly } from "../../lib/geo";
+import { formatMinutes, getRoute, haversineKm, isInQalyubia, minutesOnly } from "../../lib/geo";
+import { shareRideSummary } from "../../lib/shareRide";
 import { supabase } from "../../lib/supabase";
 
 export default function ConfirmPickup() {
   const navigate = useNavigate();
   const { pickup, destination, driver, refreshDriver, activeRide, updateRideStatus, cancelRide, route, setActiveRide } = useRide();
   const [error, setError] = useState("");
+  // مسار قدوم الكابتن إلى نقطة الالتقاء (خط أخضر حي) — منفصل عن مسار الرحلة الباهت
+  const [approach, setApproach] = useState(null);
+  const approachRef = useRef({ at: 0, lat: null, lng: null });
 
   useEffect(() => {
     const driverId = activeRide?.driver_id;
@@ -66,13 +71,40 @@ export default function ConfirmPickup() {
     [activeRide?.dropoff_lat, activeRide?.dropoff_lng, activeRide?.dropoff_address, destination]
   );
 
-  const eta = minutesOnly(
-    driver?.lat && mapPickup?.lat
-      ? (haversineKm(driver, mapPickup) / 28) * 60
-      : activeRide?.duration_min
-        ? Math.max(2, activeRide.duration_min * 0.2)
-        : 5
-  );
+  // إعادة حساب مسار قدوم الكابتن كلما تحرك مسافة تستحق (أو كل 25 ثانية)
+  useEffect(() => {
+    if (!driver?.lat || !mapPickup?.lat) return undefined;
+    const last = approachRef.current;
+    const movedKm = last.lat != null ? haversineKm({ lat: last.lat, lng: last.lng }, driver) : Infinity;
+    const staleMs = Date.now() - last.at;
+    if (movedKm < 0.12 && staleMs < 25000) return undefined;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      if (!isInQalyubia(driver.lat, driver.lng)) return;
+      const r = await getRoute({ lat: driver.lat, lng: driver.lng }, mapPickup);
+      if (cancelled) return;
+      approachRef.current = { at: Date.now(), lat: driver.lat, lng: driver.lng };
+      if (r) setApproach(r);
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [driver?.lat, driver?.lng, mapPickup?.lat, mapPickup?.lng]);
+
+  const status = activeRide?.status || "accepted";
+  const arrived = status === "arrived";
+
+  // ETA حقيقي على الطريق من مسار القدوم؛ بديله تقدير خط مستقيم
+  const eta = approach?.durationMin
+    ?? minutesOnly(
+      driver?.lat && mapPickup?.lat
+        ? (haversineKm(driver, mapPickup) / 28) * 60
+        : activeRide?.duration_min
+          ? Math.max(2, activeRide.duration_min * 0.2)
+          : 5
+    );
+  const approachDistance = approach?.distanceKm;
 
   async function startTrip() {
     setError("");
@@ -91,6 +123,7 @@ export default function ConfirmPickup() {
 
   const name = driver?.full_name || "جاري تحديد السائق";
   const car = [driver?.car_model, driver?.plate_number].filter(Boolean).join(" · ");
+  const driverType = driver?.ride_type || driver?.vehicle_type || activeRide?.ride_type;
 
   return (
     <div className="ride-live">
@@ -102,15 +135,17 @@ export default function ConfirmPickup() {
           pickup={mapPickup}
           destination={mapDestination}
           driver={driver}
+          driverType={driverType}
           userLocation={pickup}
-          path={route?.path}
-          routeInfo={route}
+          path={approach?.path || route?.path}
+          secondaryPath={approach?.path ? route?.path : null}
+          routeInfo={approach || route}
           showRecenter
         />
       </div>
 
       <RideLiveOverlay
-        badge="السائق في الطريق"
+        badge={arrived ? "الكابتن وصل" : "السائق في الطريق"}
         phone={driver?.phone}
         chatTitle="مراسلة السائق"
         chatBody="التتبع يعمل على الخريطة. يمكنك التواصل أثناء انتظار الوصول."
@@ -119,28 +154,69 @@ export default function ConfirmPickup() {
         otherLabel="الكابتن"
       />
 
-      <div className="ride-live-sheet bg-white rounded-t-3xl px-5 pt-5 pb-6 shadow-[0_-8px_24px_rgba(0,0,0,0.06)] space-y-4">
+      {arrived ? (
+        <div className="absolute top-20 left-4 right-4 z-30 rounded-2xl bg-brand-700 text-white px-4 py-3 shadow-[0_12px_30px_rgba(15,23,42,0.28)] flex items-center gap-3" role="alert">
+          <span className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center text-xl">✓</span>
+          <div className="flex-1 min-w-0">
+            <p className="font-extrabold text-[14px]">الكابتن وصل إلى نقطة الالتقاء</p>
+            <p className="text-[11px] text-white/75 mt-0.5">توجه إلى المركبة وابدأ رحلتك</p>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="ride-live-sheet bg-white rounded-t-3xl px-5 pt-4 pb-6 shadow-[0_-8px_24px_rgba(0,0,0,0.06)] space-y-4">
+        <RideStageBar status={status} />
+
         <div className="flex items-center justify-between">
           <div>
             <p className="font-extrabold text-[15px]">
-              {driver ? "السائق في الطريق إليك" : "بانتظار تعيين سائق"}
+              {arrived ? "الكابتن في انتظارك" : driver ? "السائق في الطريق إليك" : "بانتظار تعيين سائق"}
             </p>
-            <p className="text-ink/50 text-[12px] mt-0.5">يصل خلال {formatMinutes(eta)}</p>
+            <p className="text-ink/50 text-[12px] mt-0.5">
+              {arrived ? "عند نقطة الالتقاء الآن" : approachDistance != null
+                ? `يصل خلال ${formatMinutes(eta)} · يبعد ${approachDistance.toFixed(1)} كم`
+                : `يصل خلال ${formatMinutes(eta)}`}
+            </p>
           </div>
-          <span className="text-brand-600 font-extrabold text-[15px]">{formatMinutes(eta)}</span>
+          {!arrived ? (
+            <span className="text-brand-600 font-black text-[22px] tabular-nums" dir="ltr">{eta}<span className="text-[12px] font-bold"> د</span></span>
+          ) : null}
         </div>
 
         <div className="rounded-2xl bg-sand p-3 flex items-center gap-3">
           <div className="w-12 h-12 rounded-full bg-brand-100 flex items-center justify-center font-bold text-brand-700">
             {name[0]}
           </div>
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <p className="font-bold text-[14px]">{name}</p>
-            <p className="text-[12px] text-ink/50">
+            <p className="text-[12px] text-ink/50 truncate">
               {car || "سيتم عرض بيانات السيارة عند التعيين"}
               {driver?.rating ? ` · ★ ${driver.rating}` : ""}
             </p>
           </div>
+          <button
+            type="button"
+            onClick={() =>
+              shareRideSummary({
+                driverName: driver?.full_name,
+                car: driver?.car_model,
+                plate: driver?.plate_number,
+                pickupLabel: mapPickup?.label || pickup?.label,
+                destinationLabel: mapDestination?.label || destination?.label,
+                etaMin: eta,
+              })
+            }
+            className="shrink-0 w-10 h-10 rounded-full bg-white border border-black/10 flex items-center justify-center text-brand-700"
+            aria-label="مشاركة الرحلة"
+            title="مشاركة الرحلة"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <circle cx="6" cy="12" r="2.5" stroke="currentColor" strokeWidth="2" />
+              <circle cx="18" cy="6" r="2.5" stroke="currentColor" strokeWidth="2" />
+              <circle cx="18" cy="18" r="2.5" stroke="currentColor" strokeWidth="2" />
+              <path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6" stroke="currentColor" strokeWidth="2" />
+            </svg>
+          </button>
         </div>
 
         <div className="rounded-xl border border-black/10 p-3">
@@ -158,7 +234,7 @@ export default function ConfirmPickup() {
             إلغاء الطلب
           </button>
           <PrimaryButton onClick={startTrip} className="h-12" disabled={!driver}>
-            بدء الرحلة
+            {arrived ? "ابدأ الرحلة الآن" : "بدء الرحلة"}
           </PrimaryButton>
         </div>
       </div>

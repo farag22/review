@@ -2,9 +2,19 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import MapView from "../../components/MapView";
 import RideLiveOverlay from "../../components/RideLiveOverlay";
+import RideStageBar from "../../components/RideStageBar";
 import { ShieldIcon } from "../../components/Icons";
 import { useRide } from "../../context/RideContext";
-import { formatMinutes } from "../../lib/geo";
+import {
+  formatArrivalClock,
+  formatDistance,
+  formatMinutes,
+  getRoute,
+  isInQalyubia,
+  remainingEtaMin,
+  snapToRoute,
+} from "../../lib/geo";
+import { shareRideSummary } from "../../lib/shareRide";
 import { supabase } from "../../lib/supabase";
 
 const PAYMENT_LABELS = {
@@ -32,6 +42,9 @@ export default function TripProgress() {
   const [error, setError] = useState("");
   const [arrivalAlert, setArrivalAlert] = useState(false);
   const lastStatusRef = useRef(activeRide?.status || null);
+  // مسار حي بديل عندما يخرج الكابتن عن المسار المخطط
+  const [liveRoute, setLiveRoute] = useState(null);
+  const rerouteRef = useRef(0);
 
   useEffect(() => {
     const status = activeRide?.status;
@@ -113,8 +126,37 @@ export default function TripProgress() {
     [activeRide?.dropoff_lat, activeRide?.dropoff_lng, activeRide?.dropoff_address, destination]
   );
 
+  const baseRoute = liveRoute || route;
+
+  // الجزء المتبقي من المسار بعد تثبيت موقع الكابتن عليه — الخط "يقصر" مع الحركة مثل أوبر
+  const progress = useMemo(
+    () => (driver?.lat != null ? snapToRoute(baseRoute?.path, driver) : null),
+    [driver?.lat, driver?.lng, baseRoute]
+  );
+
+  // خروج عن المسار: إعادة حساب المسار من موقع الكابتن إلى الوجهة (مرة كل 25 ثانية كحد أقصى)
+  useEffect(() => {
+    if (!progress || !driver?.lat || !mapDestination?.lat) return;
+    if (progress.distanceFromRouteM < 140) return;
+    if (Date.now() - rerouteRef.current < 25000) return;
+    if (!isInQalyubia(driver.lat, driver.lng)) return;
+    rerouteRef.current = Date.now();
+    let cancelled = false;
+    getRoute({ lat: driver.lat, lng: driver.lng }, mapDestination).then((r) => {
+      if (!cancelled && r) setLiveRoute(r);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [progress?.distanceFromRouteM, driver?.lat, driver?.lng, mapDestination?.lat, mapDestination?.lng]);
+
+  const remainingKm = progress?.remainingKm ?? baseRoute?.distanceKm;
+  const eta = progress ? remainingEtaMin(progress.remainingKm) : (baseRoute?.durationMin || selectedRide?.durationMin || 10);
+  const remainingPath = progress?.remainingPath || baseRoute?.path;
+  const traveledPath = progress && progress.traveledPath.length > 1 ? progress.traveledPath : null;
+
   const name = driver?.full_name || "السائق";
-  const eta = route?.durationMin || selectedRide?.durationMin || 10;
+  const driverType = driver?.ride_type || driver?.vehicle_type || activeRide?.ride_type;
 
   async function finishTrip() {
     setError("");
@@ -141,9 +183,11 @@ export default function TripProgress() {
           pickup={mapPickup}
           destination={mapDestination}
           driver={driver}
+          driverType={driverType}
           userLocation={pickup}
-          path={route?.path}
-          routeInfo={route}
+          path={remainingPath}
+          secondaryPath={traveledPath}
+          routeInfo={{ distanceKm: remainingKm, durationMin: eta }}
           showRecenter
         />
       </div>
@@ -169,24 +213,58 @@ export default function TripProgress() {
         </div>
       ) : null}
 
-      <div className="ride-live-sheet bg-white rounded-t-3xl px-5 pt-5 pb-6 shadow-[0_-8px_24px_rgba(0,0,0,0.06)] space-y-4">
-        <div className="w-10 h-1 rounded-full bg-black/10 mx-auto -mt-1" />
+      <div className="ride-live-sheet bg-white rounded-t-3xl px-5 pt-4 pb-6 shadow-[0_-8px_24px_rgba(0,0,0,0.06)] space-y-4">
+        <RideStageBar status={activeRide?.status || "in_progress"} />
+
         <div className="flex items-center justify-between">
-          <p className="font-extrabold text-[15px]">جاري الرحلة الآن</p>
-           <span className="text-[12px] text-ink/45">تصل خلال {formatMinutes(eta)}</span>
+          <div>
+            <p className="font-extrabold text-[15px]">جاري الرحلة الآن</p>
+            <p className="text-ink/50 text-[12px] mt-0.5">
+              تصل {formatArrivalClock(eta)}
+              {remainingKm != null ? ` · متبقّي ${formatDistance(remainingKm)}` : ""}
+            </p>
+          </div>
+          <span className="text-brand-600 font-black text-[22px] tabular-nums" dir="ltr">
+            {eta}<span className="text-[12px] font-bold"> د</span>
+          </span>
         </div>
 
         <div className="rounded-2xl bg-sand p-3 flex items-center gap-3">
           <div className="w-12 h-12 rounded-full bg-brand-100 flex items-center justify-center font-bold text-brand-700">
             {name[0]}
           </div>
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <p className="font-bold text-[14px]">{name}</p>
-            <p className="text-[12px] text-ink/50">
+            <p className="text-[12px] text-ink/50 truncate">
               {driver?.car_model || selectedRide?.label || "الرحلة"}
+              {driver?.plate_number ? ` · ${driver.plate_number}` : ""}
               {driver?.rating ? ` · ★ ${driver.rating}` : ""}
             </p>
           </div>
+          <button
+            type="button"
+            onClick={() =>
+              shareRideSummary({
+                driverName: driver?.full_name,
+                car: driver?.car_model,
+                plate: driver?.plate_number,
+                pickupLabel: mapPickup?.label || pickup?.label,
+                destinationLabel: mapDestination?.label || destination?.label,
+                etaMin: eta,
+                rideLabel: selectedRide?.label,
+              })
+            }
+            className="shrink-0 w-10 h-10 rounded-full bg-white border border-black/10 flex items-center justify-center text-brand-700"
+            aria-label="مشاركة الرحلة"
+            title="مشاركة الرحلة"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <circle cx="6" cy="12" r="2.5" stroke="currentColor" strokeWidth="2" />
+              <circle cx="18" cy="6" r="2.5" stroke="currentColor" strokeWidth="2" />
+              <circle cx="18" cy="18" r="2.5" stroke="currentColor" strokeWidth="2" />
+              <path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6" stroke="currentColor" strokeWidth="2" />
+            </svg>
+          </button>
         </div>
 
         <div className="space-y-2">

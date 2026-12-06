@@ -1,53 +1,61 @@
-// src/lib/NearbyCaptainsService.js
-import { supabase } from './supabase';
+// كباتن قريبون على الخريطة قبل الطلب — مثل شاشة أوبر/كريم الرئيسية.
+// القراءة تتم عبر دالة قاعدة البيانات nearby_captains (بدون أسماء أو تليفونات)
+// لأن سياسات الأمان تمنع قراءة جدول السائقين مباشرة.
+import { useEffect, useRef, useState } from "react";
+import { supabase } from "./supabase";
+import { isInQalyubia } from "./geo";
 
-export const NearbyCaptainsService = {
-  /**
-   * Fetch online drivers without strict radius filtering to ensure they show up immediately.
-   */
-  async getNearbyDrivers(lat, lng, radiusKm = 500) {
-    try {
-      const { data: drivers, error } = await supabase
-        .from('drivers')
-        .select('*')
-        .eq('is_online', true)
-        .not('current_lat', 'is', null)
-        .not('current_lng', 'is', null);
-
-      if (error) throw error;
-      return drivers || [];
-    } catch (err) {
-      console.error('Error fetching nearby drivers:', err);
-      return [];
-    }
-  },
-
-  /**
-   * Subscribe to real-time location and status changes for drivers.
-   */
-  subscribeToDrivers(onDriverUpdate, onDriverRemove) {
-    const channel = supabase
-      .channel('public:drivers:tracking')
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'drivers',
-        },
-        (payload) => {
-          const updatedDriver = payload.new;
-          if (!updatedDriver.is_online || !updatedDriver.current_lat) {
-            if (onDriverRemove) onDriverRemove(updatedDriver.id);
-          } else {
-            if (onDriverUpdate) onDriverUpdate(updatedDriver);
-          }
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
+export async function fetchNearbyCaptains(lat, lng, radiusKm = 10) {
+  if (!isInQalyubia(lat, lng)) return [];
+  try {
+    const { data, error } = await supabase.rpc("nearby_captains", {
+      p_lat: lat,
+      p_lng: lng,
+      p_radius_km: radiusKm,
+    });
+    if (error) throw error;
+    return (data || [])
+      .map((row) => ({
+        id: String(row.id),
+        lat: Number(row.lat),
+        lng: Number(row.lng),
+        heading: Number.isFinite(Number(row.heading)) ? Number(row.heading) : 0,
+        type: row.ride_type || row.vehicle_type || "car",
+      }))
+      .filter((c) => isInQalyubia(c.lat, c.lng));
+  } catch (err) {
+    console.error("nearby_captains:", err);
+    return [];
   }
-};
+}
+
+/**
+ * Hook: يجيب الكباتن المتاحين حول نقطة ويحدّثهم كل فترة (poll خفيف).
+ * enabled=false يوقف الجلب (مثلاً أثناء رحلة جارية).
+ */
+export function useNearbyCaptains(center, { radiusKm = 10, refreshMs = 12000, enabled = true } = {}) {
+  const [captains, setCaptains] = useState([]);
+  const timerRef = useRef(null);
+  const lat = center?.lat;
+  const lng = center?.lng;
+
+  useEffect(() => {
+    if (!enabled || lat == null || lng == null) {
+      setCaptains([]);
+      return undefined;
+    }
+    let cancelled = false;
+    async function tick() {
+      const rows = await fetchNearbyCaptains(lat, lng, radiusKm);
+      if (!cancelled) setCaptains(rows);
+    }
+    tick();
+    timerRef.current = setInterval(tick, refreshMs);
+    return () => {
+      cancelled = true;
+      clearInterval(timerRef.current);
+    };
+  }, [lat, lng, radiusKm, refreshMs, enabled]);
+
+  return { captains, count: captains.length };
+}

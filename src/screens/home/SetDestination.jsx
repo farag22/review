@@ -4,7 +4,7 @@ import { ScreenHeader, PrimaryButton, Chip } from "../../components/ui";
 import { PinIcon, SearchIcon, ClockIcon, PlusIcon } from "../../components/Icons";
 import MapView from "../../components/MapView";
 import { useRide } from "../../context/RideContext";
-import { formatDistance, formatMinutes, reverseGeocode, searchLocalPlaces, searchPlaces } from "../../lib/geo";
+import { formatDistance, formatMinutes, isInQalyubia, OUT_OF_AREA_MSG, reverseGeocode, searchLocalPlaces, searchPlaces } from "../../lib/geo";
 
 export default function SetDestination() {
   const navigate = useNavigate();
@@ -16,6 +16,7 @@ export default function SetDestination() {
   const [searching, setSearching] = useState(false);
   const [mode, setMode] = useState("dropoff");
   const [pinBusy, setPinBusy] = useState(false);
+  const [areaError, setAreaError] = useState("");
 
   useEffect(() => {
     const q = query.trim();
@@ -46,6 +47,11 @@ export default function SetDestination() {
   }, [query]);
 
   async function applyMapPoint(coords, kind) {
+    if (!isInQalyubia(coords.lat, coords.lng)) {
+      setAreaError(OUT_OF_AREA_MSG);
+      return;
+    }
+    setAreaError("");
     setPinBusy(true);
     try {
       const place = await reverseGeocode(coords.lat, coords.lng);
@@ -63,6 +69,11 @@ export default function SetDestination() {
   }
 
   function pick(place) {
+    if (!isInQalyubia(place?.lat, place?.lng)) {
+      setAreaError(OUT_OF_AREA_MSG);
+      return;
+    }
+    setAreaError("");
     setDestination({ ...place, manual: true });
     setQuery(place.label || "");
   }
@@ -140,6 +151,7 @@ export default function SetDestination() {
           <span className="text-[11px] font-bold text-brand-600 shrink-0">موقعي الحالي</span>
         </button>
         {locationError ? <p className="text-red-500 text-[12px]">{locationError}</p> : null}
+        {areaError ? <p className="text-red-500 text-[12px] font-semibold">{areaError}</p> : null}
         <div className="h-12 rounded-xl bg-brand-50 border border-brand-100 px-3 flex items-center gap-2">
           <SearchIcon size={16} />
           <input

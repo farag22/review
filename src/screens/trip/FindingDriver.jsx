@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import MapView from "../../components/MapView";
 import RideLiveOverlay from "../../components/RideLiveOverlay";
+import RideStageBar from "../../components/RideStageBar";
+import { useNearbyCaptains } from "../../lib/NearbyCaptainsService";
 import { useRide } from "../../context/RideContext";
 import { supabase } from "../../lib/supabase";
 
@@ -9,6 +11,8 @@ export default function FindingDriver() {
   const navigate = useNavigate();
   const { pickup, destination, selectedRide, activeRide, cancelRide, refreshDriver, setActiveRide } = useRide();
   const [status, setStatus] = useState(activeRide?.status || "requested");
+  // نعرض الكباتن القريبين أثناء البحث ليطمئن الراكب أن هناك كباتن حوله
+  const { captains, count: nearbyCount } = useNearbyCaptains(pickup?.lat ? pickup : null);
   const mapPickup = useMemo(
     () =>
       activeRide?.pickup_lat != null
@@ -73,7 +77,7 @@ export default function FindingDriver() {
   return (
     <div className="ride-live">
       <div className="ride-live-map">
-        <MapView fill height="100%" pickup={mapPickup} destination={mapDestination} userLocation={pickup} showRecenter>
+        <MapView fill height="100%" pickup={mapPickup} destination={mapDestination} userLocation={pickup} showRecenter nearbyCaptains={captains}>
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <span className="w-4 h-4 rounded-full bg-brand-600 animate-ping absolute" />
             <span className="w-4 h-4 rounded-full bg-brand-600" />
@@ -87,13 +91,19 @@ export default function FindingDriver() {
         chatBody="الخريطة ظاهرة أثناء البحث. الاتصال والدردشة يتاحان بعد قبول الكابتن."
       />
 
-      <div className="ride-live-sheet bg-white rounded-t-3xl px-6 pt-6 pb-8 shadow-[0_-8px_24px_rgba(0,0,0,0.06)]">
-        <p className="text-center font-extrabold text-[16px]">
+      <div className="ride-live-sheet bg-white rounded-t-3xl px-6 pt-5 pb-8 shadow-[0_-8px_24px_rgba(0,0,0,0.06)]">
+        <RideStageBar status={status} />
+        <p className="text-center font-extrabold text-[16px] mt-4">
           {status === "accepted" ? "تم العثور على سائق" : "جاري البحث عن سائق قريب"}
         </p>
         <p className="text-center text-ink/50 text-[13px] mt-1">
           {selectedRide?.label || "رحلتك"} · {destination?.label || ""}
         </p>
+        {nearbyCount > 0 ? (
+          <p className="text-center text-brand-700 text-[12px] font-bold mt-1">
+            {nearbyCount} {nearbyCount === 1 ? "كابتن" : "كباتن"} قريبون منك الآن
+          </p>
+        ) : null}
 
         <div className="flex justify-center gap-2 my-6">
           {[0, 1, 2].map((i) => (

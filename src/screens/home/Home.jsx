@@ -2,7 +2,7 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import { SearchIcon, HomeIcon, WorkIcon, PinIcon } from "../../components/Icons";
 import MapView from "../../components/MapView";
-import RiderMap from "../../components/RiderMap"; // استيراد خريطة تتبع الكباتن للركاب
+import { useNearbyCaptains } from "../../lib/NearbyCaptainsService";
 import { useAuth } from "../../context/AuthContext";
 import { useRide } from "../../context/RideContext";
 
@@ -17,6 +17,7 @@ export default function Home() {
   const { user } = useAuth();
   const { pickup, locationError, refreshLocation, savedPlaces, rideOptions, setSelectedRide } = useRide();
   const name = user?.user_metadata?.full_name?.split(" ")[0] || "";
+  const { captains, count: nearbyCount } = useNearbyCaptains(pickup?.lat ? pickup : null);
   const home = savedPlaces.find((p) => p.label === "home");
   const work = savedPlaces.find((p) => p.label === "work");
 
@@ -52,22 +53,24 @@ export default function Home() {
       </div>
 
       <div className="px-5 mt-4">
-        {/* عرض خريطة الكباتن المتاحين بالقرب من موقع الراكب إذا توفرت الإحداثيات */}
-        {pickup?.lat && pickup?.lng ? (
-          <div className="h-[210px] md:h-[300px] lg:h-[360px] w-full rounded-2xl overflow-hidden shadow-card">
-            <RiderMap centerLat={pickup.lat} centerLng={pickup.lng} radiusKm={5} />
-          </div>
-        ) : (
-          <MapView
-            height="clamp(210px, 30vw, 360px)"
-            userLocation={pickup}
-            showAccuracy
-            showRecenter
-            follow
-            locate
-            onLocate={refreshLocation}
-          />
-        )}
+        {/* خريطة رئيسية واحدة: موقعك + الكباتن القريبون مثل أوبر/كريم */}
+        <MapView
+          height="clamp(210px, 30vw, 360px)"
+          userLocation={pickup}
+          showAccuracy
+          showRecenter
+          follow
+          locate
+          onLocate={refreshLocation}
+          nearbyCaptains={captains}
+        >
+          {pickup?.lat ? (
+            <div className="absolute top-3 right-3 z-20 bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl shadow-card border border-black/5">
+              <span className="text-[11px] font-bold text-ink/60">الكباتن القريبون منك: </span>
+              <span className="text-[13px] font-extrabold text-brand-700">{nearbyCount}</span>
+            </div>
+          ) : null}
+        </MapView>
       </div>
 
       <button
