@@ -406,19 +406,9 @@ export function CaptainProvider({ children }) {
     if (!driver?.id) throw new Error("لا يوجد حساب كابتن");
     if (isCaptainLocked(driver)) throw new Error(CAPTAIN_LOCKED_MSG);
     if (!driver.is_online) throw new Error("اتصل أولاً لقبول الطلبات");
-    const { data, error: acceptError } = await supabase
-      .from("rides")
-      .update({
-        driver_id: driver.id,
-        status: "accepted",
-        accepted_at: new Date().toISOString(),
-      })
-      .eq("id", ride.id)
-      .eq("status", "requested")
-      .is("driver_id", null)
-      .select()
-      .maybeSingle();
-    if (acceptError) throw acceptError;
+    const { data: acceptData, error: acceptError } = await supabase.rpc("captain_accept_ride", { p_ride_id: ride.id });
+    if (acceptError) throw new Error(acceptError.message || "تعذر قبول الطلب");
+    const data = Array.isArray(acceptData) ? acceptData[0] : acceptData;
     if (!data) throw new Error("تم قبول الطلب من كابتن آخر");
     setActiveRide(data);
     setPendingRides((list) => list.filter((r) => r.id !== ride.id));

@@ -313,17 +313,23 @@ export function RideProvider({ children }) {
 
   async function updateRideStatus(status, extra = {}) {
     if (!activeRide?.id) return null;
-    const patch = { status, ...extra };
-    if (status === "in_progress") patch.started_at = new Date().toISOString();
-    if (status === "completed") patch.completed_at = new Date().toISOString();
-    const { data, error } = await supabase
-      .from("rides")
-      .update(patch)
-      .eq("id", activeRide.id)
-      .select()
-      .maybeSingle();
+    // All ride changes go through server functions (the database does not allow direct edits).
+    let error = null;
+    if (status === "in_progress") {
+      ({ error } = await supabase.rpc("rider_start_ride", { p_ride_id: activeRide.id }));
+    } else if (status === "completed") {
+      ({ error } = await supabase.rpc("rider_complete_ride", { p_ride_id: activeRide.id }));
+      // already completed by the captain is fine
+      if (error && /لا يمكن إنهاء الرحلة/.test(error.message || "")) error = null;
+      if (!error && extra.rider_rating) {
+        await supabase.rpc("rate_captain", { p_ride_id: activeRide.id, p_rating: extra.rider_rating });
+      }
+    } else if (status === "cancelled") {
+      ({ error } = await supabase.rpc("rider_cancel_ride", { p_ride_id: activeRide.id }));
+    }
     if (error) throw new Error(mapRideError(error, "تعذر تحديث الرحلة"));
-    if (!data) throw new Error("تعذر بدء الرحلة: الرحلة غير موجودة أو لا يمكن تحديث حالتها");
+    const { data } = await supabase.from("rides").select("*").eq("id", activeRide.id).maybeSingle();
+    if (!data) throw new Error("تعذر تحديث الرحلة: الرحلة غير موجودة");
     setActiveRide(data);
     activeRideRef.current = data;
     if (status === "completed" || status === "cancelled") await refreshWallet();
@@ -332,7 +338,7 @@ export function RideProvider({ children }) {
 
   async function cancelRide() {
     if (activeRide?.id) {
-      await supabase.from("rides").update({ status: "cancelled" }).eq("id", activeRide.id);
+      await supabase.rpc("rider_cancel_ride", { p_ride_id: activeRide.id });
     }
     setActiveRide(null);
     activeRideRef.current = null;
