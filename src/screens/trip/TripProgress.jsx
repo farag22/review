@@ -41,6 +41,9 @@ export default function TripProgress() {
   } = useRide();
   const [error, setError] = useState("");
   const [arrivalAlert, setArrivalAlert] = useState(false);
+  // لحظة "تم الوصول" للوجهة قبل شاشة إنهاء الرحلة
+  const [arrivalDone, setArrivalDone] = useState(false);
+  const arrivalDoneRef = useRef(false);
   const lastStatusRef = useRef(activeRide?.status || null);
   // مسار حي بديل عندما يخرج الكابتن عن المسار المخطط
   const [liveRoute, setLiveRoute] = useState(null);
@@ -94,16 +97,13 @@ export default function TripProgress() {
           const ride = payload.new;
           if (!ride) return;
           setActiveRide(ride);
-          if (ride.status === "completed") navigate("/trip-completed");
+          if (ride.status === "completed") handleArrival(ride);
         }
       )
       .subscribe();
     const poll = setInterval(async () => {
       const { data } = await supabase.from("rides").select("*").eq("id", rideId).maybeSingle();
-      if (data?.status === "completed") {
-        setActiveRide(data);
-        navigate("/trip-completed");
-      }
+      if (data?.status === "completed") handleArrival(data);
     }, 4000);
     return () => {
       clearInterval(poll);
@@ -158,11 +158,22 @@ export default function TripProgress() {
   const name = driver?.full_name || "السائق";
   const driverType = driver?.ride_type || driver?.vehicle_type || activeRide?.ride_type;
 
+  // عند اكتمال الرحلة: نظهر "تم الوصول" لحظياً ثم ننتقل لشاشة "تم إنهاء الرحلة" والتقرير
+  function handleArrival(ride) {
+    if (arrivalDoneRef.current) return;
+    arrivalDoneRef.current = true;
+    if (ride) setActiveRide(ride);
+    setArrivalDone(true);
+    if (navigator.vibrate) navigator.vibrate([160, 90, 160, 90, 320]);
+    playArrivalTone();
+    window.setTimeout(() => navigate("/trip-completed"), 2800);
+  }
+
   async function finishTrip() {
     setError("");
     try {
       await updateRideStatus("completed");
-      navigate("/trip-completed");
+      handleArrival();
     } catch (err) {
       setError(err.message || "تعذر إنهاء الرحلة");
     }
@@ -201,6 +212,14 @@ export default function TripProgress() {
         senderRole="rider"
         otherLabel="الكابتن"
       />
+
+      {arrivalDone ? (
+        <div className="absolute inset-0 z-50 bg-brand-700 flex flex-col items-center justify-center text-white px-8 text-center" role="alert">
+          <span className="w-20 h-20 rounded-full bg-white/15 flex items-center justify-center text-4xl mb-5">✓</span>
+          <p className="text-2xl font-extrabold">تم الوصول</p>
+          <p className="text-white/75 text-[13px] mt-2">وصلت إلى وجهتك · جاري إنهاء الرحلة</p>
+        </div>
+      ) : null}
 
       {arrivalAlert ? (
         <div className="absolute top-20 left-4 right-4 z-40 rounded-2xl bg-brand-700 text-white px-4 py-3 shadow-[0_12px_30px_rgba(15,23,42,0.28)] flex items-center gap-3" role="alert">
