@@ -271,6 +271,57 @@ export default function MapView({
       const next = TILE_LAYERS[tileIndex];
       L.tileLayer(next.url, { attribution: next.attr, maxZoom: 19 }).addTo(map);
     });
+    // خريطة فيكتور (OpenFreeMap Liberty) بأسماء عربية. لو فشلت أو الجهاز مش بيدعم WebGL، تفضل خريطة OSM العادية.
+    let glLayer = null;
+    let disposed = false;
+    (async () => {
+      try {
+        const test = document.createElement("canvas");
+        if (!(test.getContext("webgl2") || test.getContext("webgl"))) return;
+        const res = await fetch("https://tiles.openfreemap.org/styles/liberty");
+        if (!res.ok) return;
+        const style = await res.json();
+        const arabic = ["coalesce", ["get", "name:ar"], ["get", "name"]];
+        for (const layer of style.layers || []) {
+          if (layer.layout && layer.layout["text-field"]) layer.layout["text-field"] = arabic;
+        }
+        const ml = await import("maplibre-gl");
+        const maplibregl = ml.default || ml;
+        window.maplibregl = maplibregl;
+        window.L = L;
+        await import("maplibre-gl/dist/maplibre-gl.css");
+        await import("@maplibre/maplibre-gl-leaflet");
+        try {
+          maplibregl.setRTLTextPlugin("/rtl-text.js", null, true);
+        } catch {}
+        if (disposed || !mapRef.current) return;
+        glLayer = L.maplibreGL({ style, padding: 0.1, interactive: false, attributionControl: false });
+        glLayer.addTo(map);
+        const gm = glLayer.getMaplibreMap();
+        let failures = 0;
+        gm.on("error", () => {
+          failures += 1;
+        });
+        gm.once("load", () => {
+          if (disposed) return;
+          if (map.hasLayer(tiles)) map.removeLayer(tiles);
+          map.attributionControl?.addAttribution('&copy; <a href="https://openfreemap.org">OpenFreeMap</a> &copy; OpenMapTiles &copy; OpenStreetMap');
+        });
+        setTimeout(() => {
+          if (disposed || !glLayer) return;
+          if (!gm.loaded() && failures > 0) {
+            map.removeLayer(glLayer);
+            glLayer = null;
+          }
+        }, 12000);
+      } catch {
+        /* نكمل بخريطة OSM */
+      }
+    })();
+    layersRef.current.disposeGl = () => {
+      disposed = true;
+      try { if (glLayer) map.removeLayer(glLayer); } catch {}
+    };
     layersRef.current.markers = L.layerGroup().addTo(map);
     layersRef.current.pins = L.layerGroup().addTo(map);
     mapRef.current = map;
@@ -356,6 +407,7 @@ export default function MapView({
         if (entry.anim) cancelAnimationFrame(entry.anim);
       });
       captainsRef.current.clear();
+      layersRef.current.disposeGl?.();
       map.remove();
       mapRef.current = null;
       if (animationRef.current) cancelAnimationFrame(animationRef.current);
