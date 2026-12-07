@@ -237,9 +237,19 @@ export function AuthProvider({ children }) {
       CapBrowser.addListener("browserFinished", () => {
         finish({ data: null, error: { message: "لم يكتمل تسجيل الدخول باستخدام Google" } });
       }).then((listener) => { finishedListener = listener; });
-      CapBrowser.open({ url: data.url }).catch(() => {
-        finish({ data: null, error: { message: "تعذر فتح صفحة تسجيل الدخول" } });
-      });
+      // لو الـ Custom Tab ما فتحش، نفتح الرابط في متصفح الموبايل نفسه (الـ APK بيحول أي رابط خارجي للمتصفح)
+      // والرجوع بيتم بنفس الرابط العميق.
+      const openExternally = () => {
+        try {
+          window.location.href = data.url;
+          setTimeout(() => {
+            finish({ data: null, error: { message: "لم يكتمل تسجيل الدخول باستخدام Google" } });
+          }, 5 * 60 * 1000);
+        } catch (_) {
+          finish({ data: null, error: { message: "تعذر فتح صفحة تسجيل الدخول" } });
+        }
+      };
+      CapBrowser.open({ url: data.url }).catch(openExternally);
     });
   }
 
