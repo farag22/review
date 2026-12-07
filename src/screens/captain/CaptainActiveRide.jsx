@@ -1,10 +1,10 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import MapView from "../../components/MapView";
 import RideLiveOverlay from "../../components/RideLiveOverlay";
 import { PrimaryButton } from "../../components/ui";
 import { useCaptain } from "../../context/CaptainContext";
-import { riderLivePin } from "./CaptainDashboard";
+import { supabase } from "../../lib/supabase";
 import { appCommission, captainNet } from "../../lib/finance";
 import { formatDistance, formatEgp, formatMinutes, haversineKm } from "../../lib/geo";
 
@@ -20,6 +20,22 @@ export default function CaptainActiveRide() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(null);
+  const [riderLive, setRiderLive] = useState(null);
+  const liveRideId = activeRide?.id;
+  const liveStatus = activeRide?.status;
+  useEffect(() => {
+    if (!liveRideId || liveStatus === "in_progress") { setRiderLive(null); return undefined; }
+    let cancelled = false;
+    async function load() {
+      const { data } = await supabase.from("ride_live_locations").select("lat,lng,updated_at").eq("ride_id", liveRideId).maybeSingle();
+      if (cancelled) return;
+      const fresh = data && Date.now() - new Date(data.updated_at).getTime() < 120000;
+      setRiderLive(fresh ? { id: `live-${liveRideId}`, lat: data.lat, lng: data.lng, label: "الراكب" } : null);
+    }
+    load();
+    const t = setInterval(load, 5000);
+    return () => { cancelled = true; clearInterval(t); };
+  }, [liveRideId, liveStatus]);
 
   const pickup = useMemo(
     () =>
@@ -105,7 +121,7 @@ export default function CaptainActiveRide() {
           destination={destination}
           driver={location}
           userLocation={location}
-          ridePins={activeRide.status !== "in_progress" && riderLivePin(activeRide) ? [riderLivePin(activeRide)] : []}
+          ridePins={riderLive ? [riderLive] : []}
           path={route?.path}
           routeInfo={route}
           showRecenter

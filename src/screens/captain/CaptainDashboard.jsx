@@ -17,12 +17,6 @@ const TYPE_LABELS = {
   scooter: "سكوتر",
 };
 
-export function riderLivePin(ride) {
-  if (!ride || ride.rider_live_lat == null || ride.rider_live_lng == null || !ride.rider_live_at) return null;
-  if (Date.now() - new Date(ride.rider_live_at).getTime() > 120000) return null;
-  return { id: `live-${ride.id}`, lat: ride.rider_live_lat, lng: ride.rider_live_lng, label: "الراكب" };
-}
-
 function PendingRideMap({ ride, location }) {
   const [route, setRoute] = useState(null);
   const lat = location?.lat != null ? Number(location.lat).toFixed(3) : null;
@@ -41,14 +35,13 @@ function PendingRideMap({ ride, location }) {
       <MapView
         height="170px"
         pickup={{ lat: ride.pickup_lat, lng: ride.pickup_lng }}
-        ridePins={riderLivePin(ride) ? [riderLivePin(ride)] : []}
         driver={location?.lat != null ? location : undefined}
         path={route?.path}
         interactive
         showControls={false}
       />
       <p className="text-[12px] text-ink/60">
-        {riderLivePin(ride) ? "الدبوس \"الراكب\" هو موقعه الحي دلوقتي، ونقطة الاستلام اللي حددها هي العلامة التانية" : "موقع الراكب على الخريطة (نقطة الاستلام اللي حددها وقت الطلب)"}
+        موقع الراكب على الخريطة (نقطة الاستلام اللي حددها وقت الطلب). موقعه الحي بيظهر بعد ما تقبل الطلب
         {route ? ` · الطريق ${formatDistance(route.distanceKm)} · حوالي ${formatMinutes(route.durationMin)}` : ""}
       </p>
     </div>
