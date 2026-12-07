@@ -30,6 +30,78 @@ function nativeAuthRedirectUrl() {
   return `${scheme}://auth/callback`;
 }
 
+const PENDING_KEY = "sd-pending-handoff";
+const HANDOFF_MAX_MS = 5 * 60 * 1000;
+
+function withTimeout(promise, ms, label) {
+  return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(label)), ms))]);
+}
+
+async function claimHandoff(nonce) {
+  const sbUrl = import.meta.env.VITE_SUPABASE_URL;
+  const sbKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+  const res = await withTimeout(
+    fetch(`${sbUrl}/rest/v1/rpc/auth_handoff_claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: sbKey, Authorization: `Bearer ${sbKey}` },
+      body: JSON.stringify({ p_nonce: nonce }),
+    }),
+    10000,
+    "claim-timeout"
+  );
+  if (!res.ok) throw new Error(`claim-${res.status}`);
+  const rows = await res.json();
+  return Array.isArray(rows) && rows[0]?.access_token ? rows[0] : null;
+}
+
+async function applyHandoffTokens(row) {
+  try {
+    const { error: setErr } = await withTimeout(
+      supabase.auth.setSession({ access_token: row.access_token, refresh_token: row.refresh_token }),
+      10000,
+      "set-timeout"
+    );
+    if (setErr) return { message: authErrorMessage(setErr) };
+  } catch (_) {
+    try {
+      const payload = JSON.parse(atob(row.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+      window.localStorage.setItem(
+        AUTH_STORAGE_KEY,
+        JSON.stringify({ access_token: row.access_token, refresh_token: row.refresh_token, token_type: "bearer", expires_at: payload.exp, expires_in: Math.max(60, payload.exp - Math.floor(Date.now() / 1000)) })
+      );
+      window.location.reload();
+    } catch (err) {
+      return { message: `تعذر إكمال تسجيل الدخول (${err?.message || "session"})` };
+    }
+  }
+  return null;
+}
+
+// يسأل السيرفر كل 2 ثانية عن الجلسة اللي المتصفح سلّمها بالكود السري. ينتهي بنتيجة أو بخطأ واضح.
+async function pollHandoff(nonce, startedAt, isCancelled = () => false) {
+  let fails = 0;
+  let lastErr = "";
+  while (!isCancelled()) {
+    if (Date.now() - startedAt > HANDOFF_MAX_MS) {
+      return { message: `لم يكتمل تسجيل الدخول باستخدام Google. جرّب تاني${lastErr ? ` (${lastErr})` : ""}` };
+    }
+    try {
+      const row = await claimHandoff(nonce);
+      fails = 0;
+      if (row) {
+        const err = await applyHandoffTokens(row);
+        try { window.localStorage.removeItem(PENDING_KEY); } catch (_) { /* ignore */ }
+        return err;
+      }
+    } catch (e) {
+      fails += 1;
+      lastErr = e?.message || "network";
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return { message: "cancelled" };
+}
+
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -40,6 +112,22 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (session?.user?.id) registerPush(session.user.id);
   }, [session?.user?.id]);
+
+  useEffect(() => {
+    // التطبيق اتفتح تاني أثناء تسجيل جوجل: نكمل نستلم الجلسة
+    let cancelled = false;
+    try {
+      const pending = JSON.parse(window.localStorage.getItem(PENDING_KEY) || "null");
+      if (pending?.nonce && Date.now() - pending.startedAt < HANDOFF_MAX_MS) {
+        pollHandoff(pending.nonce, pending.startedAt, () => cancelled).then((err) => {
+          if (err && err.message !== "cancelled") window.localStorage.removeItem(PENDING_KEY);
+        });
+      } else if (pending) {
+        window.localStorage.removeItem(PENDING_KEY);
+      }
+    } catch (_) { /* ignore */ }
+    return () => { cancelled = true; };
+  }, []);
 
   async function hydrateAccount(nextSession) {
     const user = nextSession?.user || null;
@@ -186,131 +274,26 @@ export function AuthProvider({ children }) {
     return { data, error: error ? { ...error, message: authErrorMessage(error) } : null };
   }
 
-  // In the APK (Android WebView) Google blocks OAuth with disallowed_useragent,
-  // so open the flow in a Chrome Custom Tab and catch the custom-scheme deep link back.
+  // APK: Google blocks OAuth inside a WebView, so sign-in happens in the phone's browser (/auth-bridge page).
+  // That page parks the session under a secret one-time code; the app polls and claims it.
+  // No deep link back into the app is needed. The pending code is saved, so a restarted app resumes it.
   async function signInWithGoogleNative() {
-    const redirectTo = nativeAuthRedirectUrl();
-    const scheme = redirectTo.split("://")[0];
-    const { data, error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo, skipBrowserRedirect: true },
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    const nonce = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    const url = `https://review-sandy-tau.vercel.app/auth-bridge?nonce=${nonce}`;
+    const startedAt = Date.now();
+    try { window.localStorage.setItem(PENDING_KEY, JSON.stringify({ nonce, startedAt })); } catch (_) { /* ignore */ }
+    CapBrowser.open({ url }).catch(() => {
+      try { window.location.href = url; } catch (_) { /* ignore */ }
     });
-    if (error) return { data: null, error: { ...error, message: authErrorMessage(error) } };
-    if (!data?.url) return { data: null, error: { message: "تعذر بدء تسجيل الدخول باستخدام Google" } };
-    const withTimeout = (promise, ms, label) =>
-      Promise.race([
-        promise,
-        new Promise((_, reject) => setTimeout(() => reject(new Error(label)), ms)),
-      ]);
-
-    // نبادل الكود بجلسة. لو مكتبة supabase علقت، نكلم الـ API مباشرة بنفس الـ PKCE verifier.
-    async function completeWithCode(code) {
-      try {
-        const { error: exchangeError } = await withTimeout(supabase.auth.exchangeCodeForSession(code), 12000, "exchange-timeout");
-        if (!exchangeError) return null;
-      } catch (_) { /* ننتقل للطريقة المباشرة */ }
-      try {
-        const raw = window.localStorage.getItem(`${AUTH_STORAGE_KEY}-code-verifier`) || "";
-        const verifier = raw.split("/")[0];
-        const res = await withTimeout(
-          fetch(`${import.meta.env.VITE_SUPABASE_URL}/auth/v1/token?grant_type=pkce`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", apikey: import.meta.env.VITE_SUPABASE_ANON_KEY },
-            body: JSON.stringify({ auth_code: code, code_verifier: verifier }),
-          }),
-          15000,
-          "token-timeout"
-        );
-        const body = await res.json();
-        if (!res.ok || !body.access_token) {
-          return { message: `تعذر إكمال تسجيل الدخول باستخدام Google (${body.error_description || body.msg || res.status})` };
-        }
-        try {
-          await withTimeout(supabase.auth.setSession({ access_token: body.access_token, refresh_token: body.refresh_token }), 8000, "set-timeout");
-        } catch (_) {
-          // آخر حل: نكتب الجلسة في التخزين ونعيد تحميل الصفحة
-          window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ ...body, expires_at: Math.floor(Date.now() / 1000) + (body.expires_in || 3600) }));
-          window.location.reload();
-        }
-        return null;
-      } catch (err) {
-        return { message: `تعذر إكمال تسجيل الدخول باستخدام Google (${err?.message || "network"})` };
-      }
+    await new Promise((r) => setTimeout(r, 3000));
+    const err = await pollHandoff(nonce, startedAt);
+    try { await CapBrowser.close(); } catch (_) { /* ignore */ }
+    if (err) {
+      try { window.localStorage.removeItem(PENDING_KEY); } catch (_) { /* ignore */ }
     }
-
-    return new Promise((resolve) => {
-      let settled = false;
-      let urlListener;
-      let finishedListener;
-      let stateListener;
-      let returnTimer = null;
-      let overallTimer = null;
-      const cleanup = async () => {
-        clearTimeout(returnTimer);
-        clearTimeout(overallTimer);
-        try { await urlListener?.remove(); } catch (_) { /* ignore */ }
-        try { await finishedListener?.remove(); } catch (_) { /* ignore */ }
-        try { await stateListener?.remove(); } catch (_) { /* ignore */ }
-      };
-      const finish = async (result) => {
-        if (settled) return;
-        settled = true;
-        await cleanup();
-        try { await CapBrowser.close(); } catch (_) { /* ignore */ }
-        resolve(result);
-      };
-      let handling = false;
-      const handleUrl = async (url) => {
-        if (!url || !url.startsWith(`${scheme}://`) || handling) return;
-        handling = true;
-        clearTimeout(returnTimer);
-        let result = { data: null, error: null };
-        try {
-          const parsed = new URL(url);
-          const code = parsed.searchParams.get("code");
-          const oauthError = parsed.searchParams.get("error_description") || parsed.searchParams.get("error");
-          if (code) {
-            const err = await completeWithCode(code);
-            if (err) result = { data: null, error: err };
-          } else if (oauthError) {
-            result = { data: null, error: { message: oauthError } };
-          } else {
-            result = { data: null, error: { message: "تعذر إكمال تسجيل الدخول باستخدام Google" } };
-          }
-        } catch (_err) {
-          result = { data: null, error: { message: "تعذر إكمال تسجيل الدخول باستخدام Google" } };
-        }
-        await finish(result);
-      };
-      CapApp.addListener("appUrlOpen", ({ url }) => handleUrl(url)).then((l) => { urlListener = l; });
-      // لو رجعنا للتطبيق ومفيش رابط وصل خلال 12 ثانية، نوقف الدوران برسالة واضحة
-      let leftApp = false;
-      CapApp.addListener("appStateChange", ({ isActive }) => {
-        if (!isActive) { leftApp = true; return; }
-        if (leftApp && !handling) {
-          clearTimeout(returnTimer);
-          returnTimer = setTimeout(() => {
-            if (!handling) finish({ data: null, error: { message: "ما وصلش رد من Google. جرّب تاني" } });
-          }, 12000);
-        }
-      }).then((l) => { stateListener = l; });
-      overallTimer = setTimeout(() => {
-        if (!handling) finish({ data: null, error: { message: "لم يكتمل تسجيل الدخول باستخدام Google" } });
-      }, 3 * 60 * 1000);
-      CapBrowser.addListener("browserFinished", () => {
-        setTimeout(() => {
-          if (!handling) finish({ data: null, error: { message: "لم يكتمل تسجيل الدخول باستخدام Google" } });
-        }, 4000);
-      }).then((l) => { finishedListener = l; });
-      const openExternally = () => {
-        try {
-          window.location.href = data.url;
-        } catch (_) {
-          finish({ data: null, error: { message: "تعذر فتح صفحة تسجيل الدخول" } });
-        }
-      };
-      CapBrowser.open({ url: data.url }).catch(openExternally);
-    });
+    return { data: null, error: err };
   }
 
   async function signUpWithEmail({ fullName, email, phone, password }) {

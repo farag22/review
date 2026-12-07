@@ -10,6 +10,7 @@ import Landing from "./screens/landing/Landing";
 import Splash from "./screens/onboarding/Splash";
 import Welcome from "./screens/onboarding/Welcome";
 import SignIn from "./screens/auth/SignIn";
+import AuthBridge from "./screens/auth/AuthBridge";
 import SignUp from "./screens/auth/SignUp";
 import ForgotPassword from "./screens/auth/ForgotPassword";
 import VerifyCode from "./screens/auth/VerifyCode";
@@ -113,6 +114,7 @@ export default function App() {
     <AppFrame>
         <Routes>
           <Route path="/landing" element={<Landing />} />
+          <Route path="/auth-bridge" element={<AuthBridge />} />
           <Route path="/terms" element={<Terms />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route
