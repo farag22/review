@@ -243,7 +243,8 @@ export function CaptainProvider({ children }) {
       .maybeSingle();
     setActiveRide(active || null);
 
-    if (isCaptainLocked(current) || !current.is_online) {
+    if (active || isCaptainLocked(current) || !current.is_online) {
+      // مع رحلة شغالة لا تظهر طلبات متاحة: الطلب عند كابتن واحد فقط
       setPendingRides([]);
       await refreshTodayEarnings(current);
       return;
