@@ -9,10 +9,10 @@ import { CAPTAIN_DEBT_LIMIT, CAPTAIN_LOCKED_MSG } from "../../lib/finance";
 import { formatDistance, formatEgp, haversineKm } from "../../lib/geo";
 
 const TYPE_LABELS = {
-  economy: "اقتصادي",
-  comfort: "مريح",
-  masseya: "ماسية",
-  tuktuk: "توك توك",
+  economy: "عربية عادية",
+  comfort: "عربية فاخرة",
+  masseya: "عربية مميزة",
+  tuktuk: "توكتوك",
   motorcycle: "موتوسيكل",
   scooter: "سكوتر",
 };

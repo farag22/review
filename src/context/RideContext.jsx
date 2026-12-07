@@ -30,10 +30,10 @@ function mapRideError(error, fallback) {
 const RideContext = createContext(null);
 
 const DEFAULT_TYPES = [
-  { id: "economy", label: "اقتصادي", seats: 4, base_fare: 16, per_km: 5.25, per_min: 0.32 },
-  { id: "comfort", label: "مريح", seats: 4, base_fare: 24, per_km: 7.6, per_min: 0.5 },
-  { id: "masseya", label: "ماسية", seats: 4, base_fare: 19, per_km: 6.15, per_min: 0.4 },
-  { id: "tuktuk", label: "توك توك", seats: 3, base_fare: 10, per_km: 3.45, per_min: 0.18 },
+  { id: "economy", label: "عربية عادية", seats: 4, base_fare: 16, per_km: 5.25, per_min: 0.32 },
+  { id: "comfort", label: "عربية فاخرة", seats: 4, base_fare: 24, per_km: 7.6, per_min: 0.5 },
+  { id: "masseya", label: "عربية مميزة", seats: 4, base_fare: 19, per_km: 6.15, per_min: 0.4 },
+  { id: "tuktuk", label: "توكتوك", seats: 3, base_fare: 10, per_km: 3.45, per_min: 0.18 },
   { id: "motorcycle", label: "موتوسيكل", seats: 1, base_fare: 9, per_km: 3.1, per_min: 0.15 },
   { id: "scooter", label: "سكوتر", seats: 1, base_fare: 8, per_km: 2.85, per_min: 0.12 },
 ];

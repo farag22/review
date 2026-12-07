@@ -6,10 +6,10 @@ import { rideTypeLabel } from "../../lib/geo";
 import { supabase } from "../../lib/supabase";
 
 const FALLBACK_TYPES = [
-  { id: "economy", label: "اقتصادي" },
-  { id: "comfort", label: "مريح" },
-  { id: "masseya", label: "ماسية" },
-  { id: "tuktuk", label: "توك توك" },
+  { id: "economy", label: "عربية عادية" },
+  { id: "comfort", label: "عربية فاخرة" },
+  { id: "masseya", label: "عربية مميزة" },
+  { id: "tuktuk", label: "توكتوك" },
   { id: "motorcycle", label: "موتوسيكل" },
   { id: "scooter", label: "سكوتر" },
 ];

@@ -6,10 +6,10 @@ import { formatEgp } from "../../lib/geo";
 import { isAdminUser } from "../../lib/admin";
 
 const TYPE_LABELS = {
-  economy: "اقتصادي",
-  comfort: "مريح",
-  masseya: "ماسية",
-  tuktuk: "توك توك",
+  economy: "عربية عادية",
+  comfort: "عربية فاخرة",
+  masseya: "عربية مميزة",
+  tuktuk: "توكتوك",
   motorcycle: "موتوسيكل",
   scooter: "سكوتر",
 };

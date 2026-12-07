@@ -8,7 +8,7 @@ import { useRide } from "../../context/RideContext";
 
 const SERVICES = [
   { id: "economy", label: "سيارة" },
-  { id: "tuktuk", label: "توك توك" },
+  { id: "tuktuk", label: "توكتوك" },
   { id: "motorcycle", label: "موتوسيكل" },
 ];
 
