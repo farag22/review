@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import MapView from "../../components/MapView";
 import CaptainTracker from "../../components/CaptainTracker"; // إضافة مكون التتبع الخلفي
 import { PrimaryButton } from "../../components/ui";
+import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../context/AuthContext";
 import { useCaptain } from "../../context/CaptainContext";
 import { CAPTAIN_DEBT_LIMIT, CAPTAIN_LOCKED_MSG } from "../../lib/finance";
@@ -69,6 +70,29 @@ export default function CaptainDashboard() {
     refreshLocation,
   } = useCaptain();
   const [busyId, setBusyId] = useState(null);
+  const [lastDone, setLastDone] = useState(null);
+  // عند فتح التطبيق: لو فيه رحلة شغالة نفتحها مباشرة (مرة واحدة في كل تشغيل)
+  useEffect(() => {
+    if (activeRide && !window.__sdAutoOpenedRide) {
+      window.__sdAutoOpenedRide = true;
+      navigate("/captain/ride", { replace: false });
+    }
+  }, [activeRide?.id]);
+  // لو الرحلة انتهت وانت بره التطبيق: نعرض ملخصها بدل ما تشوف "مفيش رحلات"
+  useEffect(() => {
+    if (activeRide || !driver?.id) return undefined;
+    let cancelled = false;
+    (async () => {
+      const since = new Date(Date.now() - 6 * 3600 * 1000).toISOString();
+      const { data } = await supabase.from("rides").select("id, fare, pickup_address, dropoff_address, completed_at, status, captain_net")
+        .eq("driver_id", driver.id).in("status", ["completed", "cancelled"]).gte("completed_at", since)
+        .order("completed_at", { ascending: false }).limit(1).maybeSingle();
+      let seen = null;
+      try { seen = localStorage.getItem("sd_seen_ride"); } catch {}
+      if (!cancelled && data && data.id !== seen) setLastDone(data);
+    })();
+    return () => { cancelled = true; };
+  }, [driver?.id, activeRide?.id]);
   const [localError, setLocalError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
   const signingOutRef = useRef(false);
@@ -289,6 +313,17 @@ export default function CaptainDashboard() {
         />
       </div>
 
+      {!activeRide && lastDone && (
+        <div className="mx-5 mt-4 rounded-2xl bg-emerald-50 border border-emerald-200 p-4 text-right">
+          <p className="text-[12px] text-emerald-700 font-bold">رحلتك الأخيرة انتهت</p>
+          <p className="font-extrabold text-[14px] mt-0.5">{lastDone.pickup_address || "نقطة الانطلاق"} ← {lastDone.dropoff_address || "الوجهة"}</p>
+          <p className="text-[13px] mt-1">الأجرة {formatEgp(lastDone.fare)}{lastDone.captain_net ? ` · صافيك ${formatEgp(lastDone.captain_net)}` : ""}</p>
+          <button
+            onClick={() => { try { localStorage.setItem("sd_seen_ride", lastDone.id); } catch {} setLastDone(null); }}
+            className="mt-3 w-full h-10 rounded-xl bg-emerald-600 text-white font-bold text-[13px]"
+          >تمام</button>
+        </div>
+      )}
       {activeRide && (
         <button
           onClick={() => navigate("/captain/ride")}

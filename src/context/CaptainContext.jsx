@@ -60,6 +60,7 @@ export function CaptainProvider({ children }) {
   const [tripStartedCue, setTripStartedCue] = useState(false);
   const prevRideStatusRef = useRef({ id: null, status: null });
   const [route, setRoute] = useState(null);
+  const routeRef = useRef(null);
   const [riderProfile, setRiderProfile] = useState(null);
   const [rideTypes, setRideTypes] = useState([]);
   const [error, setError] = useState("");
@@ -196,7 +197,9 @@ export function CaptainProvider({ children }) {
       async (coords) => {
         const prev = lastGpsRef.current;
         let heading = coords.heading;
-        if (!Number.isFinite(heading) && prev?.lat != null) {
+        const movedM = prev?.lat != null ? haversineKm(prev, coords) * 1000 : 0;
+        if (movedM < 8) heading = Number.isFinite(prev?.heading) ? prev.heading : heading;
+        else if (!Number.isFinite(heading) && prev?.lat != null) {
           const dLng = coords.lng - prev.lng;
           const y = Math.sin((dLng * Math.PI) / 180) * Math.cos((coords.lat * Math.PI) / 180);
           const x =
@@ -242,11 +245,20 @@ export function CaptainProvider({ children }) {
       .order("accepted_at", { ascending: false })
       .limit(1)
       .maybeSingle();
-    setActiveRide(active || null);
+    setActiveRide((prev) => {
+      const next = active || null;
+      if (!prev && !next) return prev;
+      if (prev && next && prev.id === next.id && prev.status === next.status && prev.updated_at === next.updated_at && prev.driver_id === next.driver_id && prev.fare === next.fare) return prev;
+      return next;
+    });
 
-    if (active || isCaptainLocked(current) || !current.is_online) {
-      // مع رحلة شغالة لا تظهر طلبات متاحة: الطلب عند كابتن واحد فقط
-      setPendingRides([]);
+    if (active) {
+      // مع رحلة شغالة لا طلبات متاحة، ولا استعلامات إضافية (يخفف الحمل على التطبيق)
+      setPendingRides((prev) => (prev.length ? [] : prev));
+      return;
+    }
+    if (isCaptainLocked(current) || !current.is_online) {
+      setPendingRides((prev) => (prev.length ? [] : prev));
       await refreshTodayEarnings(current);
       return;
     }
@@ -351,12 +363,14 @@ export function CaptainProvider({ children }) {
       )
       .subscribe();
 
-    const poll = setInterval(refreshPendingAndActive, 3000);
+    const poll = setInterval(refreshPendingAndActive, 4000);
     return () => {
       clearInterval(poll);
       supabase.removeChannel(channel);
     };
   }, [driver?.id, driver?.is_online, driver?.ride_type]);
+
+  useEffect(() => { routeRef.current = route; }, [route]);
 
   useEffect(() => {
     if (!activeRide?.id) {
@@ -373,7 +387,21 @@ export function CaptainProvider({ children }) {
     const movedSinceLastRoute =
       !lastRerouteRef.current || haversineKm(lastRerouteRef.current, origin) >= 0.03;
     const routeIsStale = !lastRerouteRef.current || Date.now() - lastRerouteRef.current.at >= 10000;
-    if (movedSinceLastRoute || routeIsStale || activeRide.status !== lastRerouteRef.current?.status) {
+    // لو الكابتن خرج من المسار (دخل شارع جانبي) نعيد حساب المسار فوراً من مكانه
+    let offRoute = false;
+    const rp = routeRef.current?.path;
+    if (rp?.length > 1 && location?.lat != null && lastRerouteRef.current && Date.now() - lastRerouteRef.current.at >= 3000) {
+      const step = Math.max(1, Math.floor(rp.length / 400));
+      let best = Infinity;
+      for (let i = 0; i < rp.length; i += step) {
+        const pt = rp[i];
+        const d = haversineKm(location, { lat: Array.isArray(pt) ? pt[0] : pt.lat, lng: Array.isArray(pt) ? pt[1] : pt.lng });
+        if (d < best) best = d;
+        if (best < 0.04) break;
+      }
+      offRoute = best > 0.06;
+    }
+    if (movedSinceLastRoute || routeIsStale || offRoute || activeRide.status !== lastRerouteRef.current?.status) {
       const requestId = ++routeRequestRef.current;
       lastRerouteRef.current = { ...origin, at: Date.now(), status: activeRide.status };
       getRoute(origin, target).then((r) => {

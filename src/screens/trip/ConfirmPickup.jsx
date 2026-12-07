@@ -86,7 +86,7 @@ export default function ConfirmPickup() {
     const last = approachRef.current;
     const movedKm = last.lat != null ? haversineKm({ lat: last.lat, lng: last.lng }, driver) : Infinity;
     const staleMs = Date.now() - last.at;
-    if (movedKm < 0.12 && staleMs < 25000) return undefined;
+    if (movedKm < 0.04 && staleMs < 10000) return undefined;
     let cancelled = false;
     const timer = setTimeout(async () => {
       if (!isInQalyubia(driver.lat, driver.lng)) return;

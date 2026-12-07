@@ -137,8 +137,8 @@ export default function TripProgress() {
   // خروج عن المسار: إعادة حساب المسار من موقع الكابتن إلى الوجهة (مرة كل 25 ثانية كحد أقصى)
   useEffect(() => {
     if (!progress || !driver?.lat || !mapDestination?.lat) return;
-    if (progress.distanceFromRouteM < 140) return;
-    if (Date.now() - rerouteRef.current < 25000) return;
+    if (progress.distanceFromRouteM < 45) return;
+    if (Date.now() - rerouteRef.current < 8000) return;
     if (!isInQalyubia(driver.lat, driver.lng)) return;
     rerouteRef.current = Date.now();
     let cancelled = false;

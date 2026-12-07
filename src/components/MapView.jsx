@@ -38,6 +38,16 @@ function routePathKey(path) {
   return `${path.length}:${lat0},${lng0}:${lat1},${lng1}`;
 }
 
+// مسار طويل (آلاف النقاط) يثقل الموبايل: نخفف النقاط لحد ~250 مع الإبقاء على الأول والأخير
+function thinPath(path) {
+  if (!path || path.length <= 250) return path;
+  const step = Math.ceil(path.length / 250);
+  const out = [];
+  for (let i = 0; i < path.length; i += step) out.push(path[i]);
+  out.push(path[path.length - 1]);
+  return out;
+}
+
 function pinsKey(pins) {
   if (!pins?.length) return "";
   return pins.map((p) => `${p.id}:${pointKey(p)}`).join("|");
@@ -75,21 +85,32 @@ function userDotIcon() {
   });
 }
 
-function carIcon(heading) {
-  const rot = Number.isFinite(heading) ? heading : 0;
-  return L.divIcon({
-    className: "sd-marker",
-    html: `<div style="width:36px;height:36px;transform:rotate(${rot}deg);filter:drop-shadow(0 3px 6px rgba(15,23,42,.35))">
-      <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
-        <circle cx="18" cy="18" r="16" fill="#1d4ed8" stroke="#fff" stroke-width="2"/>
-        <path d="M18 8l7 18-7-4-7 4z" fill="#fff"/>
+// أيقونة المركبة: دائرة ثابتة فيها شكل المركبة + سهم صغير بيلف حسب اتجاه الحركة.
+// (الإيموجي نفسه مش بيلف، لأن شكله بيبص لجنب فكان بيظهر مقلوب أو معكوس)
+function vehicleMarkerHtml(type, heading, size, color) {
+  const rot = Number.isFinite(Number(heading)) ? Number(heading) : 0;
+  const glyph = vehicleGlyph(type);
+  const inner = Math.round(size * 0.72);
+  const font = Math.round(size * 0.42);
+  return `<div style="position:relative;width:${size}px;height:${size}px;filter:drop-shadow(0 3px 7px rgba(15,23,42,.35))">
+    <div class="sd-rot" data-rot="${rot}" style="position:absolute;inset:0;transform:rotate(${rot}deg);transition:transform .6s linear">
+      <svg width="${size}" height="${size}" viewBox="0 0 40 40" fill="none">
+        <path d="M20 0l9.5 12.5h-19z" fill="${color}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
       </svg>
-    </div>`,
-    iconSize: [36, 36],
-    iconAnchor: [18, 18],
-  });
+    </div>
+    <div style="position:absolute;left:50%;top:50%;width:${inner}px;height:${inner}px;margin:-${inner / 2}px 0 0 -${inner / 2}px;border-radius:50%;
+      background:${color};border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:${font}px;line-height:1">${glyph}</div>
+  </div>`;
 }
 
+function carIcon(heading, type) {
+  return L.divIcon({
+    className: "sd-marker",
+    html: vehicleMarkerHtml(type || "car", heading, 46, "#1d4ed8"),
+    iconSize: [46, 46],
+    iconAnchor: [23, 23],
+  });
+}
 
 const VEHICLE_GLYPHS = {
   car: "🚗", economy: "🚗", saver: "🚗", comfort: "🚗", masseya: "🚗",
@@ -100,41 +121,36 @@ function vehicleGlyph(type) {
   return VEHICLE_GLYPHS[String(type || "").toLowerCase()] || "🚗";
 }
 
-// أيقونة كابتن قريب (قبل الطلب): دائرة بيضاء صغيرة بدون أي بيانات شخصية
+// أيقونة كابتن قريب (قبل الطلب)
 function nearbyCarIcon(type, heading) {
-  const rot = Number.isFinite(Number(heading)) ? Number(heading) : 0;
   return L.divIcon({
     className: "sd-marker",
-    html: `<div style="width:30px;height:30px;transform:rotate(${rot}deg);transition:transform .3s ease-out">
-      <div style="width:30px;height:30px;border-radius:50%;background:#fff;border:1.5px solid rgba(15,23,42,.12);
-        box-shadow:0 3px 8px rgba(15,23,42,.25);display:flex;align-items:center;justify-content:center;font-size:15px">
-        ${vehicleGlyph(type)}
-      </div>
-    </div>`,
-    iconSize: [30, 30],
-    iconAnchor: [15, 15],
+    html: vehicleMarkerHtml(type, heading, 36, "#475569"),
+    iconSize: [36, 36],
+    iconAnchor: [18, 18],
   });
 }
 
 // أيقونة الكابتن المعيّن لغير السيارة (توك توك / موتوسيكل / سكوتر)
 function driverVehicleIcon(type, heading) {
-  const rot = Number.isFinite(Number(heading)) ? Number(heading) : 0;
-  return L.divIcon({
-    className: "sd-marker",
-    html: `<div style="width:40px;height:40px;transform:rotate(${rot}deg);filter:drop-shadow(0 4px 8px rgba(15,23,42,.35))">
-      <div style="width:40px;height:40px;border-radius:50%;background:#1d4ed8;border:2.5px solid #fff;
-        display:flex;align-items:center;justify-content:center;font-size:19px">
-        ${vehicleGlyph(type)}
-      </div>
-    </div>`,
-    iconSize: [40, 40],
-    iconAnchor: [20, 20],
-  });
+  return carIcon(heading, type);
 }
 
 function isCarType(type) {
   const g = vehicleGlyph(type);
   return g === "🚗";
+}
+
+// يلف السهم بأقصر طريق (من غير لفة كاملة عند 359 -> 1) بدون إعادة إنشاء الأيقونة
+function turnMarker(marker, heading) {
+  const el = marker?.getElement?.()?.querySelector?.(".sd-rot");
+  if (!el || !Number.isFinite(Number(heading))) return false;
+  const prev = Number(el.dataset.rot || 0);
+  let delta = ((Number(heading) - prev) % 360 + 540) % 360 - 180;
+  const next = prev + delta;
+  el.dataset.rot = String(next);
+  el.style.transform = `rotate(${next}deg)`;
+  return true;
 }
 
 function requestIcon(label) {
@@ -230,6 +246,7 @@ export default function MapView({
     const center = userLocation || pickup || driver || { lat: 30.466, lng: 31.185 };
     const map = L.map(wrapRef.current, {
       zoomControl: false,
+      preferCanvas: true,
       attributionControl: true,
       minZoom: 10,
       maxBounds: QALYUBIA_MAX_BOUNDS,
@@ -410,7 +427,17 @@ export default function MapView({
         } else {
           layers[kind].setLatLng(latlng);
         }
-        layers[kind].setIcon(icon);
+        if (kind === "driver") {
+          const typeKey = `${driverType || "car"}`;
+          if (layers.driverTypeKey !== typeKey) {
+            layers.driverTypeKey = typeKey;
+            layers[kind].setIcon(icon);
+          } else {
+            turnMarker(layers[kind], driver?.heading);
+          }
+        } else {
+          layers[kind].setIcon(icon);
+        }
         if (draggable) layers[kind].dragging?.enable();
         else layers[kind].dragging?.disable();
       } else {
@@ -443,9 +470,7 @@ export default function MapView({
       Boolean(destDragRef.current),
       (pt) => destDragRef.current?.(pt)
     );
-    const driverIcon = driverType && !isCarType(driverType)
-      ? driverVehicleIcon(driverType, driver?.heading)
-      : carIcon(driver?.heading);
+    const driverIcon = carIcon(driver?.heading, driverType);
     upsert("driver", driver, driverIcon, false);
 
     if (showAccuracy && gpsPoint?.accuracy > 8 && gpsPoint.accuracy < 250) {
@@ -468,21 +493,27 @@ export default function MapView({
 
     if (path?.length > 1) {
       if (layers.route && layers.routeGlow) {
-        layers.routeGlow.setLatLngs(path);
-        layers.route.setLatLngs(path);
+        // لا نعيد رسم المسار الطويل مع كل تحديث GPS، فقط لما يتغير المسار فعلاً
+        if (layers.pathKey !== pathKey) {
+          const light = thinPath(path);
+          layers.routeGlow.setLatLngs(light);
+          layers.route.setLatLngs(light);
+          layers.pathKey = pathKey;
+        }
         layers.routeGlow.setStyle({ color: routeGlowColor, weight: routeWeight + 9 });
         layers.route.setStyle({ color: routeColor, weight: routeWeight });
       } else {
         if (layers.route) map.removeLayer(layers.route);
         if (layers.routeGlow) map.removeLayer(layers.routeGlow);
-        layers.routeGlow = L.polyline(path, {
+        layers.pathKey = pathKey;
+        layers.routeGlow = L.polyline(thinPath(path), {
           color: routeGlowColor,
           weight: routeWeight + 9,
           opacity: 0.55,
           lineCap: "round",
           lineJoin: "round",
         }).addTo(map);
-        layers.route = L.polyline(path, {
+        layers.route = L.polyline(thinPath(path), {
           color: routeColor,
           weight: routeWeight,
           opacity: 0.98,
