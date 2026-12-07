@@ -3,6 +3,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App.jsx";
+import AuthBridge from "./screens/auth/AuthBridge.jsx";
 import { AuthProvider } from "./context/AuthContext.jsx";
 import "./index.css";
 
@@ -29,6 +30,11 @@ async function bootRemoteOrLocal() {
 }
 
 function renderApp() {
+if (window.location.pathname === "/auth-bridge") {
+  // صفحة التسليم لوحدها، من غير AuthProvider، عشان ما يمسحش الجلسة
+  ReactDOM.createRoot(document.getElementById("root")).render(<AuthBridge />);
+  return;
+}
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <BrowserRouter>
