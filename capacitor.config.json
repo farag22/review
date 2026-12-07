@@ -1,5 +1,10 @@
 {
   "appId": "com.sahildrive.app",
   "appName": "Sahil Drive",
-  "webDir": "dist"
+  "webDir": "dist",
+  "server": {
+    "allowNavigation": [
+      "review-sandy-tau.vercel.app"
+    ]
+  }
 }

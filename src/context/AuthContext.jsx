@@ -1,3 +1,4 @@
+import { getAppVariant } from "../lib/variant";
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { App as CapApp } from "@capacitor/app";
@@ -24,7 +25,7 @@ function isNativeApp() {
 }
 
 function nativeAuthRedirectUrl() {
-  const variant = import.meta.env.VITE_APP_VARIANT || "";
+  const variant = getAppVariant();
   const scheme = NATIVE_APP_SCHEMES[variant] || "com.sahildrive.app";
   return `${scheme}://auth/callback`;
 }

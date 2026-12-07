@@ -205,6 +205,8 @@ export default function MapView({
   const followEnabledRef = useRef(Boolean(follow));
   const rotationRef = useRef(0);
   const rotationInitializedRef = useRef(false);
+  const userControlRef = useRef(false);
+  const [userControl, setUserControl] = useState(false);
   const [isFollowing, setIsFollowing] = useState(Boolean(follow));
   
   followRef.current = follow && followEnabledRef.current;
@@ -290,6 +292,16 @@ export default function MapView({
     const onTouchEnd = () => {
       rotationGesture = null;
     };
+    // أول ما المستخدم يلمس الخريطة نوقف أي تحريك أو تكبير تلقائي
+    const takeControl = () => {
+      if (!interactive || userControlRef.current) return;
+      userControlRef.current = true;
+      followEnabledRef.current = false;
+      setIsFollowing(false);
+      setUserControl(true);
+    };
+    wrapRef.current.addEventListener("pointerdown", takeControl, { passive: true });
+    wrapRef.current.addEventListener("wheel", takeControl, { passive: true });
     wrapRef.current.addEventListener("touchstart", onTouchStart, { passive: true });
     wrapRef.current.addEventListener("touchmove", onTouchMove, { passive: true });
     wrapRef.current.addEventListener("touchend", onTouchEnd, { passive: true });
@@ -317,6 +329,8 @@ export default function MapView({
       clearTimeout(t1);
       clearTimeout(t2);
       window.removeEventListener("resize", resize);
+      wrapRef.current?.removeEventListener("pointerdown", takeControl);
+      wrapRef.current?.removeEventListener("wheel", takeControl);
       wrapRef.current?.removeEventListener("touchstart", onTouchStart);
       wrapRef.current?.removeEventListener("touchmove", onTouchMove);
       wrapRef.current?.removeEventListener("touchend", onTouchEnd);
@@ -519,7 +533,9 @@ export default function MapView({
     // لا نعيد fitBounds مع كل تحديث GPS حتى يحتفظ الكابتن بمستوى التكبير
     // والتحريك اليدوي الذي اختاره أثناء الرحلة.
     const fitKey = `${pickupKey}|${destinationKey}|${pathKey}|${requestsKey}|${JSON.stringify(pad)}`;
-    if (fitKey !== lastFitRef.current) {
+    if (userControlRef.current) {
+      lastFitRef.current = fitKey;
+    } else if (fitKey !== lastFitRef.current) {
       lastFitRef.current = fitKey;
       const bounds = [];
       if (pickup?.lat != null) bounds.push([pickup.lat, pickup.lng]);
@@ -539,6 +555,7 @@ export default function MapView({
       }
       setTimeout(() => {
         map.invalidateSize({ animate: false });
+        if (userControlRef.current) return;
         if (lastBoundsRef.current?.length > 1) {
           map.fitBounds(lastBoundsRef.current, { maxZoom: 17, animate: false, ...pad });
         } else if (lastBoundsRef.current?.length === 1) {
@@ -617,7 +634,14 @@ export default function MapView({
   function recenter() {
     const map = mapRef.current;
     const target = userLocation || driver || pickup;
-    if (!map || target?.lat == null) return;
+    if (!map) return;
+    userControlRef.current = false;
+    setUserControl(false);
+    if (!follow && lastBoundsRef.current?.length > 1) {
+      map.fitBounds(lastBoundsRef.current, { maxZoom: 17, animate: true, ...(fitPadding || { padding: [48, 48] }) });
+      return;
+    }
+    if (target?.lat == null) return;
     followEnabledRef.current = true;
     setIsFollowing(true);
     onFollowChange?.(true);
@@ -679,6 +703,15 @@ export default function MapView({
             <circle cx="12" cy="12" r="3" stroke="#0b7350" strokeWidth="2" />
             <path d="M12 3v3M12 18v3M3 12h3M18 12h3" stroke="#0b7350" strokeWidth="2" strokeLinecap="round" />
           </svg>
+        </button>
+      ) : null}
+      {userControl && interactive ? (
+        <button
+          type="button"
+          onClick={recenter}
+          className="sd-overlay-btn absolute z-20 bottom-3 left-1/2 -translate-x-1/2 px-4 h-10 rounded-full bg-white shadow-[0_8px_20px_rgba(15,23,42,0.22)] border border-black/10 text-[12px] font-extrabold text-brand-700"
+        >
+          {follow ? "تتبع موقعي" : "إعادة ضبط الخريطة"}
         </button>
       ) : null}
       {showRecenter ? (

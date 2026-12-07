@@ -1,4 +1,5 @@
 import React from "react";
+import { getAppVariant } from "./lib/variant";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { RideProvider } from "./context/RideContext";
 import { CaptainProvider } from "./context/CaptainContext";
@@ -99,7 +100,7 @@ function AppFrame({ children }) {
 }
 
 // نسخة التطبيق (راكب/كابتن/أدمن) — تُضبط وقت البناء لنسخ الـ APK المنفصلة
-const APP_VARIANT = import.meta.env.VITE_APP_VARIANT || "";
+const APP_VARIANT = getAppVariant();
 
 export default function App() {
   const variantHome =

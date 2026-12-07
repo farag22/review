@@ -1,3 +1,4 @@
+import { getAppVariant } from "./variant";
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { supabase } from "./supabase";
@@ -7,7 +8,8 @@ let listenersReady = false;
 export async function registerPush(userId) {
   try {
     if (!userId || !Capacitor.isNativePlatform()) return;
-    const role = import.meta.env.VITE_APP_VARIANT === "captain" ? "captain" : import.meta.env.VITE_APP_VARIANT === "admin" ? "admin" : "rider";
+    const variant = getAppVariant();
+    const role = variant === "captain" ? "captain" : variant === "admin" ? "admin" : "rider";
 
     if (!listenersReady) {
       listenersReady = true;
