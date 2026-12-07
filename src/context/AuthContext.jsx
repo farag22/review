@@ -5,6 +5,7 @@ import { Browser as CapBrowser } from "@capacitor/browser";
 import { supabase } from "../lib/supabase";
 import { isAdminUser } from "../lib/admin";
 import { accountHomePath, clearAuthStorage } from "../lib/session";
+import { registerPush } from "../lib/push";
 
 const AuthContext = createContext(null);
 
@@ -34,6 +35,10 @@ export function AuthProvider({ children }) {
   const [driver, setDriver] = useState(null);
   const [accountType, setAccountType] = useState("guest");
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (session?.user?.id) registerPush(session.user.id);
+  }, [session?.user?.id]);
 
   async function hydrateAccount(nextSession) {
     const user = nextSession?.user || null;

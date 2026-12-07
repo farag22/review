@@ -1,0 +1,67 @@
+{
+  "project_info": {
+    "project_number": "323441396594",
+    "project_id": "sahil-drive-1e8ae",
+    "storage_bucket": "sahil-drive-1e8ae.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:323441396594:android:92bc37bcd373bd6b07ebeb",
+        "android_client_info": {
+          "package_name": "com.sahildrive.rider"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDyc_w8tsIMo7A3IsMbND5KFXB8HqMnL_M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:323441396594:android:df831c7c7abd2fc007ebeb",
+        "android_client_info": {
+          "package_name": "com.sahildrive.captain"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDyc_w8tsIMo7A3IsMbND5KFXB8HqMnL_M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:323441396594:android:f775de17491ba2fe07ebeb",
+        "android_client_info": {
+          "package_name": "com.sahildrive.admin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDyc_w8tsIMo7A3IsMbND5KFXB8HqMnL_M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
