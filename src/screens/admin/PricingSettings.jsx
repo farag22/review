@@ -101,6 +101,23 @@ export default function PricingSettings() {
     if (ruleError) setError(ruleError.message); else setVehicleRules((rows) => [data, ...rows]);
   }
 
+  async function editVehicleRates(rule) {
+    const ask = (label, cur) => { const v = prompt(label, cur ?? ""); return v === null ? null : Number(v); };
+    const base = ask(`${rule.ride_type}: أجرة البداية`, rule.passenger_base);
+    if (base === null) return;
+    const perKm = ask("سعر الكيلومتر", rule.passenger_per_km);
+    if (perKm === null) return;
+    const perMin = ask("سعر الدقيقة", rule.passenger_per_min);
+    if (perMin === null) return;
+    const minFare = ask("الحد الأدنى", rule.passenger_min_fare);
+    if (minFare === null) return;
+    const vals = [base, perKm, perMin, minFare];
+    if (vals.some((n) => !Number.isFinite(n) || n < 0)) { setError("أرقام غير صحيحة"); return; }
+    const patch = { passenger_base: base, passenger_per_km: perKm, passenger_per_min: perMin, passenger_min_fare: minFare };
+    const { error: ruleError } = await supabase.from("pricing_vehicle_rules").update(patch).eq("id", rule.id);
+    if (ruleError) setError(ruleError.message); else setVehicleRules((rows) => rows.map((r) => (r.id === rule.id ? { ...r, ...patch } : r)));
+  }
+
   async function removeVehicleRule(id) {
     const { error: ruleError } = await supabase.from("pricing_vehicle_rules").delete().eq("id", id);
     if (ruleError) setError(ruleError.message); else setVehicleRules((rows) => rows.filter((row) => row.id !== id));
@@ -133,7 +150,7 @@ export default function PricingSettings() {
         <div className="flex gap-2 flex-wrap">{surges.map((s) => <span key={s.id} className="rounded-full bg-amber-50 text-amber-700 px-3 py-1 text-[12px]">{s.name} <button onClick={() => removeSurge(s.id)} className="mr-1">×</button></span>)}<button onClick={addSurge} className="rounded-full border border-amber-200 px-3 py-1 text-[12px]">+ قاعدة ذروة</button></div>
       </section>
 
-      <section className="rounded-2xl bg-white shadow-card p-4 space-y-3"><h2 className="font-extrabold">عمولة حسب نوع المركبة</h2><button onClick={addVehicleRule} className="rounded-xl border border-brand-200 px-3 py-2 text-[12px] font-bold text-brand-700">+ إضافة قاعدة مركبة</button>{vehicleRules.map((rule) => <div key={rule.id} className="flex items-center justify-between border-t border-black/5 pt-2 text-[13px]"><span>{rule.ride_type} · {rule.commission_mode === "percent" ? `${rule.commission_value}%` : `${rule.commission_value} ج.م`}</span><button onClick={() => removeVehicleRule(rule.id)} className="text-red-500">حذف</button></div>)}</section>
+      <section className="rounded-2xl bg-white shadow-card p-4 space-y-3"><h2 className="font-extrabold">أسعار وعمولة حسب نوع المركبة</h2><button onClick={addVehicleRule} className="rounded-xl border border-brand-200 px-3 py-2 text-[12px] font-bold text-brand-700">+ إضافة قاعدة مركبة</button>{vehicleRules.map((rule) => <div key={rule.id} className="flex items-center justify-between border-t border-black/5 pt-2 text-[13px]"><span>{rule.ride_type} · {rule.passenger_per_km != null ? `${rule.passenger_base} + ${rule.passenger_per_km} ج/كم + ${rule.passenger_per_min} ج/د · أقل ${rule.passenger_min_fare} · ` : ""}{rule.commission_mode === "percent" ? `${rule.commission_value}%` : `${rule.commission_value} ج.م`}</span><span className="flex gap-3"><button onClick={() => editVehicleRates(rule)} className="text-brand-700">تعديل الأسعار</button><button onClick={() => removeVehicleRule(rule.id)} className="text-red-500">حذف</button></span></div>)}</section>
 
       <section className="rounded-2xl bg-white shadow-card p-4 space-y-3"><h2 className="font-extrabold">الرسوم الإضافية</h2><FeeRow label="رسوم الحجز" enabled={form.booking_fee_enabled} amount={form.booking_fee} onToggle={(v) => change("booking_fee_enabled", v)} onAmount={(v) => change("booking_fee", Number(v))} /><FeeRow label="رسوم الانتظار لكل دقيقة" enabled={form.waiting_fee_enabled} amount={form.waiting_fee_per_min} onToggle={(v) => change("waiting_fee_enabled", v)} onAmount={(v) => change("waiting_fee_per_min", Number(v))} /><FeeRow label="رسوم الإلغاء" enabled={form.cancellation_fee_enabled} amount={form.cancellation_fee} onToggle={(v) => change("cancellation_fee_enabled", v)} onAmount={(v) => change("cancellation_fee", Number(v))} /><FeeRow label="رسوم الطرق والبوابات" enabled={form.toll_fee_enabled} amount={form.toll_fee} onToggle={(v) => change("toll_fee_enabled", v)} onAmount={(v) => change("toll_fee", Number(v))} /></section>
 
