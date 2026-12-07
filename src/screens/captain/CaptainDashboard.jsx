@@ -200,7 +200,6 @@ export default function CaptainDashboard() {
               ? `موقعك يُحدَّث على الخريطة · ${location?.lat?.toFixed(4)}, ${location?.lng?.toFixed(4)}`
               : "اتصل لاستقبال الطلبات المطابقة لنوع مركبتك"}
         </p>
-      </div>
           </>
         )}
       </div>
