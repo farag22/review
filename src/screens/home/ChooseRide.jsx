@@ -51,8 +51,8 @@ export default function ChooseRide() {
           destination={destination}
           path={route?.path}
           userLocation={pickup}
-          routeInfo={route}
           showRecenter
+          showControls={false}
           locate
           onLocate={refreshLocation}
           fitPadding={{ paddingTopLeft: [36, 92], paddingBottomRight: [36, 390] }}
@@ -86,7 +86,7 @@ export default function ChooseRide() {
 
           <p className="text-white font-extrabold text-[16px] px-0.5 mb-2.5">خيارات التوصيل</p>
 
-          <div className="max-h-[38vh] overflow-y-auto space-y-2">
+          <div className="max-h-[40vh] overflow-y-auto space-y-2">
             {rideOptions.map((r) => {
               const active = selectedRide?.id === r.id;
               return (
@@ -114,7 +114,7 @@ export default function ChooseRide() {
                     </div>
                     <div className="flex items-center gap-1 mt-1 text-white/50">
                       <ClockIcon size={12} color="currentColor" />
-                       <span className="text-[12px]">وصول خلال {formatMinutes(r.eta)}</span>
+                       <span className="text-[12px]">مدة الرحلة {formatMinutes(r.durationMin)}</span>
                     </div>
                   </div>
                   <div className="min-w-[78px] text-left shrink-0" dir="ltr">

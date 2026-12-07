@@ -264,21 +264,8 @@ export function RideProvider({ children }) {
         durationMin,
       };
     });
-    const minEta = Math.min(...options.map((o) => o.eta));
-    const comfortPrice = options.find((o) => o.id === "comfort")?.price;
-    return options.map((o) => {
-      let badge = null;
-      if (comfortPrice && o.price < comfortPrice && (o.id === "economy" || o.id === "tuktuk" || o.id === "scooter" || o.id === "motorcycle")) {
-        const save = Math.round((1 - o.price / comfortPrice) * 100);
-        if (save >= 8) badge = { type: "save", text: `توفير ${save}%` };
-      }
-      if ((o.id === "tuktuk" || o.id === "scooter" || o.id === "motorcycle") && distanceKm > 0 && distanceKm <= 5) {
-        badge = { type: "local", text: "الأنسب للمنطقة" };
-      }
-      if (o.eta === minEta) badge = { type: "fast", text: "أسرع" };
-      if (o.id === "comfort") badge = { type: "fast", text: "أولوية" };
-      return { ...o, badge };
-    });
+    // لا شارات مخترعة: السعر يأتي من الخادم فقط
+    return options.map((o) => ({ ...o, badge: null }));
   }, [rideTypes, route, pricingQuotes]);
 
   async function refreshDriver(driverId) {
