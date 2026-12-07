@@ -663,7 +663,7 @@ export default function MapView({
     >
       <div ref={wrapRef} className="absolute inset-0 z-0" />
       {routeInfo?.distanceKm != null ? (
-        <div className="sd-map-chip absolute top-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+        <div className="sd-map-chip absolute top-[4.5rem] left-1/2 -translate-x-1/2 z-20 pointer-events-none">
           {formatDistance(routeInfo.distanceKm)}
           {routeInfo.durationMin != null ? ` · ${formatMinutes(routeInfo.durationMin)}` : ""}
         </div>
@@ -699,7 +699,8 @@ export default function MapView({
             <button
               type="button"
               onClick={recenter}
-              className={`sd-map-control text-[11px] ${isFollowing ? "text-brand-700" : "text-ink/50"}`}
+              style={{ fontSize: 11, fontWeight: 800 }}
+              className={`sd-map-control ${isFollowing ? "text-brand-700" : "text-ink/50"}`}
               aria-label="إعادة تمركز الخريطة على المركبة"
             >
               {isFollowing ? "تتبع" : "مركز"}

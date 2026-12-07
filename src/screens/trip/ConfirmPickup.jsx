@@ -5,7 +5,7 @@ import RideLiveOverlay from "../../components/RideLiveOverlay";
 import RideStageBar from "../../components/RideStageBar";
 import { PrimaryButton } from "../../components/ui";
 import { useRide } from "../../context/RideContext";
-import { formatMinutes, getRoute, haversineKm, isInQalyubia, minutesOnly } from "../../lib/geo";
+import { formatMinutes, getRoute, haversineKm, isInQalyubia, minutesOnly, formatDistance } from "../../lib/geo";
 import { shareRideSummary } from "../../lib/shareRide";
 import { supabase } from "../../lib/supabase";
 
@@ -188,7 +188,7 @@ export default function ConfirmPickup() {
             </p>
             <p className="text-ink/50 text-[12px] mt-0.5">
               {arrived ? "عند نقطة الالتقاء الآن" : approachDistance != null
-                ? `يصل خلال ${formatMinutes(eta)} · يبعد ${approachDistance.toFixed(1)} كم`
+                ? `يصل خلال ${formatMinutes(eta)} · يبعد ${formatDistance(approachDistance)}`
                 : `يصل خلال ${formatMinutes(eta)}`}
             </p>
           </div>

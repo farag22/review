@@ -126,7 +126,6 @@ export default function CaptainActiveRide() {
           routeInfo={route}
           showRecenter
           showControls={false}
-          orientToVehicle
           routeColor="#1d4ed8"
           routeGlowColor="#bfdbfe"
           routeWeight={7}
