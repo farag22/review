@@ -56,6 +56,8 @@ export function CaptainProvider({ children }) {
   const [location, setLocation] = useState(null);
   const [pendingRides, setPendingRides] = useState([]);
   const [activeRide, setActiveRide] = useState(null);
+  const [tripStartedCue, setTripStartedCue] = useState(false);
+  const prevRideStatusRef = useRef({ id: null, status: null });
   const [route, setRoute] = useState(null);
   const [riderProfile, setRiderProfile] = useState(null);
   const [rideTypes, setRideTypes] = useState([]);
@@ -302,6 +304,36 @@ export function CaptainProvider({ children }) {
   }
 
   useEffect(() => {
+    const prev = prevRideStatusRef.current;
+    const cur = { id: activeRide?.id || null, status: activeRide?.status || null };
+    prevRideStatusRef.current = cur;
+    if (cur.id && prev.id === cur.id && prev.status && prev.status !== "in_progress" && cur.status === "in_progress") {
+      setTripStartedCue(true);
+      try { if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]); } catch {}
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          const ctx = new AC();
+          [660, 880, 1100].forEach((f, i) => {
+            const o = ctx.createOscillator();
+            const g = ctx.createGain();
+            o.type = "sine";
+            o.frequency.value = f;
+            const t0 = ctx.currentTime + i * 0.18;
+            g.gain.setValueAtTime(0.0001, t0);
+            g.gain.exponentialRampToValueAtTime(0.2, t0 + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16);
+            o.connect(g); g.connect(ctx.destination);
+            o.start(t0); o.stop(t0 + 0.18);
+          });
+          setTimeout(() => ctx.close(), 900);
+        }
+      } catch {}
+      setTimeout(() => setTripStartedCue(false), 8000);
+    }
+  }, [activeRide?.id, activeRide?.status]);
+
+  useEffect(() => {
     if (!driver?.id) return undefined;
     refreshPendingAndActive();
 
@@ -520,6 +552,7 @@ export function CaptainProvider({ children }) {
     location,
     pendingRides,
     activeRide,
+    tripStartedCue,
     route,
     riderProfile,
     rideTypes,

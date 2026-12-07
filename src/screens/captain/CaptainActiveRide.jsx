@@ -15,7 +15,7 @@ const STEPS = [
 
 export default function CaptainActiveRide() {
   const navigate = useNavigate();
-  const { driver, location, activeRide, route, riderProfile, updateActiveStatus } = useCaptain();
+  const { driver, location, activeRide, route, riderProfile, updateActiveStatus, tripStartedCue } = useCaptain();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(null);
@@ -130,6 +130,7 @@ export default function CaptainActiveRide() {
         <div className="flex items-center justify-between">
           <div>
             <p className="font-extrabold text-[16px]">{stepTitle(activeRide.status)}</p>
+            {tripStartedCue && <p className="mt-1 rounded-lg bg-emerald-500/15 text-emerald-300 px-3 py-1.5 text-[13px] font-bold">الراكب بدأ الرحلة، انطلق نحو الوجهة</p>}
             <p className="text-[12px] text-ink/50 mt-0.5">
               {formatDistance(remainingKm)} متبقية · {formatMinutes(route?.durationMin || activeRide.duration_min || 1)}
             </p>

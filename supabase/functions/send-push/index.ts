@@ -98,7 +98,15 @@ Deno.serve(async (req) => {
       title = "تحديث الرحلة";
       body = STATUS_TEXT[status] || `حالة الرحلة: ${status}`;
     }
-    if (tokens.length === 0) return new Response("no tokens", { status: 200 });
+    // Trip started: also tell the captain (a rider can start the trip from their side)
+    let captainTokens: string[] = [];
+    if (type !== "ride_requested" && status === "in_progress" && ride.driver_id) {
+      const { data: drv } = await supabase.from("drivers").select("user_id").eq("id", ride.driver_id).maybeSingle();
+      const uid = drv?.user_id || ride.driver_id;
+      const { data: crows } = await supabase.from("device_tokens").select("token").eq("user_id", uid);
+      captainTokens = (crows || []).map((r) => r.token);
+    }
+    if (tokens.length === 0 && captainTokens.length === 0) return new Response("no tokens", { status: 200 });
 
     const accessToken = await getAccessToken();
     const results: Record<string, number> = {};
@@ -106,7 +114,11 @@ Deno.serve(async (req) => {
       const code = await sendFcm(accessToken, t, title, body, { ride_id: String(ride_id), status: String(status || "") });
       results[code] = (results[code] || 0) + 1;
     }
-    return new Response(JSON.stringify({ sent: tokens.length, results }), { status: 200 });
+    for (const t of captainTokens) {
+      const code = await sendFcm(accessToken, t, "بدأت الرحلة", "الراكب بدأ الرحلة، انطلق نحو الوجهة", { ride_id: String(ride_id), status: "in_progress" });
+      results[code] = (results[code] || 0) + 1;
+    }
+    return new Response(JSON.stringify({ sent: tokens.length + captainTokens.length, results }), { status: 200 });
   } catch (err) {
     return new Response("error: " + String(err).slice(0, 300), { status: 500 });
   }
