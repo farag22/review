@@ -98,7 +98,16 @@ function AppFrame({ children }) {
   );
 }
 
+// نسخة التطبيق (راكب/كابتن/أدمن) — تُضبط وقت البناء لنسخ الـ APK المنفصلة
+const APP_VARIANT = import.meta.env.VITE_APP_VARIANT || "";
+
 export default function App() {
+  const variantHome =
+    APP_VARIANT === "captain" ? (
+      <Navigate to="/captain" replace />
+    ) : APP_VARIANT === "admin" ? (
+      <Navigate to="/admin/signin" replace />
+    ) : null;
   return (
     <AppFrame>
         <Routes>
@@ -108,9 +117,11 @@ export default function App() {
           <Route
             path="/"
             element={
-              <RedirectIfAuthed>
-                <Welcome />
-              </RedirectIfAuthed>
+              variantHome || (
+                <RedirectIfAuthed>
+                  <Welcome />
+                </RedirectIfAuthed>
+              )
             }
           />
           <Route
