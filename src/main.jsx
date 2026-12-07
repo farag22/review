@@ -30,7 +30,7 @@ async function bootRemoteOrLocal() {
 }
 
 function renderApp() {
-if (window.location.pathname === "/auth-bridge") {
+if (window.location.pathname.startsWith("/auth-bridge")) {
   // صفحة التسليم لوحدها، من غير AuthProvider، عشان ما يمسحش الجلسة
   ReactDOM.createRoot(document.getElementById("root")).render(<AuthBridge />);
   return;

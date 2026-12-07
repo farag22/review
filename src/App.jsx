@@ -114,7 +114,7 @@ export default function App() {
     <AppFrame>
         <Routes>
           <Route path="/landing" element={<Landing />} />
-          <Route path="/auth-bridge" element={<AuthBridge />} />
+          <Route path="/auth-bridge/*" element={<AuthBridge />} />
           <Route path="/terms" element={<Terms />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route

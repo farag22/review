@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { supabase, AUTH_STORAGE_KEY } from "../../lib/supabase";
 
-const KEY = "sd-handoff-nonce";
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const SB_URL = import.meta.env.VITE_SUPABASE_URL;
+const SB_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 // صفحة بتتفتح في متصفح الموبايل: بتسجل بجوجل وتسلّم الجلسة للتطبيق بكود سري لمرة واحدة.
+// مفيش اعتماد على تخزين المتصفح: الكود السري ماشي في مسار الرابط، والجلسة راجعة في الـ hash (implicit flow).
 export default function AuthBridge() {
   const [status, setStatus] = useState("working");
   const [reason, setReason] = useState("");
@@ -17,48 +17,36 @@ export default function AuthBridge() {
       setStatus("error");
     };
     async function run() {
-      const params = new URLSearchParams(window.location.search);
-      const incoming = params.get("nonce");
-      if (incoming) {
-        window.localStorage.setItem(KEY, incoming);
-        try { window.localStorage.removeItem(AUTH_STORAGE_KEY); } catch (_) { /* ignore */ }
-        const { error } = await supabase.auth.signInWithOAuth({
-          provider: "google",
-          options: { redirectTo: `${window.location.origin}/auth-bridge` },
-        });
-        if (error) fail(`start: ${error.message}`);
+      const loc = window.location;
+      const fromPath = loc.pathname.replace(/^\/auth-bridge\/?/, "").split("/")[0];
+      const nonce = fromPath || new URLSearchParams(loc.search).get("nonce") || "";
+      const hash = new URLSearchParams(loc.hash.replace(/^#/, ""));
+      const query = new URLSearchParams(loc.search);
+      const err = hash.get("error_description") || hash.get("error") || query.get("error_description") || query.get("error");
+      if (err) { fail(`google: ${err}`); return; }
+      if (nonce.length < 32) { fail("no-nonce (الكود السري مش في الرابط)"); return; }
+      const access = hash.get("access_token");
+      const refresh = hash.get("refresh_token");
+      if (!access) {
+        if (query.get("code")) { fail("got-code-not-tokens (الرجوع جه بـ code بدل الجلسة)"); return; }
+        // المرحلة الأولى: نروح لجوجل. من غير code_challenge يبقى implicit.
+        const redirectTo = `${loc.origin}/auth-bridge/${nonce}`;
+        loc.replace(`${SB_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`);
         return;
       }
-      const nonce = window.localStorage.getItem(KEY);
-      const oauthErr = params.get("error_description") || params.get("error");
-      if (oauthErr) { fail(`google: ${oauthErr}`); return; }
-      if (!nonce) { fail("no-nonce (الكود السري مش موجود في المتصفح)"); return; }
-      // المكتبة بتبدّل الكود لوحدها. لو ما جهزتش خلال 6 ثواني نبدله بإيدينا.
-      let session = null;
-      let lastErr = "";
-      for (let i = 0; i < 12 && !session && !cancelled; i += 1) {
-        const { data, error } = await supabase.auth.getSession();
-        if (error) lastErr = error.message;
-        session = data?.session || null;
-        if (!session) await sleep(500);
-      }
-      const code = new URLSearchParams(window.location.search).get("code");
-      if (!session && code) {
-        const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-        if (error) lastErr = `exchange: ${error.message}`;
-        session = data?.session || null;
-      }
-      if (!session) { fail(`no-session ${code ? "(code موجود)" : "(مفيش code في الرابط)"} ${lastErr}`); return; }
-      const { error } = await supabase.rpc("auth_handoff_put", {
-        p_nonce: nonce,
-        p_access: session.access_token,
-        p_refresh: session.refresh_token,
+      // المرحلة الثانية: خزّن الجلسة تحت الكود السري
+      const res = await fetch(`${SB_URL}/rest/v1/rpc/auth_handoff_put`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: `Bearer ${access}` },
+        body: JSON.stringify({ p_nonce: nonce, p_access: access, p_refresh: refresh || "" }),
       });
-      if (error) { fail(`store: ${error.message}`); return; }
-      window.localStorage.removeItem(KEY);
-      // ما نعملش signOut: ده بيلغي الجلسة على السيرفر وهي دلوقتي بتاعة التطبيق. بنوقف التجديد ونمسح التخزين بس.
-      try { await supabase.auth.stopAutoRefresh(); } catch (_) { /* ignore */ }
-      try { window.localStorage.removeItem(AUTH_STORAGE_KEY); } catch (_) { /* ignore */ }
+      if (!res.ok) {
+        let msg = "";
+        try { msg = (await res.json()).message || ""; } catch (_) { /* ignore */ }
+        fail(`store: ${res.status} ${msg}`);
+        return;
+      }
+      window.history.replaceState(null, "", `/auth-bridge/done`);
       if (!cancelled) setStatus("done");
     }
     run().catch((e) => fail(`error: ${e?.message || e}`));

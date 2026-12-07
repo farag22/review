@@ -281,7 +281,7 @@ export function AuthProvider({ children }) {
     const bytes = new Uint8Array(32);
     crypto.getRandomValues(bytes);
     const nonce = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-    const url = `https://review-sandy-tau.vercel.app/auth-bridge?nonce=${nonce}`;
+    const url = `https://review-sandy-tau.vercel.app/auth-bridge/${nonce}`;
     const startedAt = Date.now();
     try { window.localStorage.setItem(PENDING_KEY, JSON.stringify({ nonce, startedAt })); } catch (_) { /* ignore */ }
     CapBrowser.open({ url }).catch(() => {
