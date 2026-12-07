@@ -276,6 +276,7 @@ export function AuthProvider({ children }) {
       return { data: { user: null, session: null }, error: { message: "أدخل بريدًا إلكترونيًا صحيحًا في خانة الإيميل" } };
     }
     const meta = {
+      role: "captain",
       full_name: fullName,
       phone: identity.phone,
       car_model: carModel || null,
