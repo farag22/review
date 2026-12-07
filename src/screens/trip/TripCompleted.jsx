@@ -19,7 +19,7 @@ function paymentReceivedText(method) {
 }
 
 function formatCompletionTime(ride) {
-  const stamp = ride?.settled_at || ride?.updated_at || ride?.created_at;
+  const stamp = ride?.completed_at || ride?.settled_at || ride?.updated_at || ride?.created_at;
   const date = stamp ? new Date(stamp) : new Date();
   try {
     return date.toLocaleString("ar-EG", {
