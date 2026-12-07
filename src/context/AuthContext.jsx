@@ -1,9 +1,32 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { Capacitor } from "@capacitor/core";
+import { App as CapApp } from "@capacitor/app";
+import { Browser as CapBrowser } from "@capacitor/browser";
 import { supabase } from "../lib/supabase";
 import { isAdminUser } from "../lib/admin";
 import { accountHomePath, clearAuthStorage } from "../lib/session";
 
 const AuthContext = createContext(null);
+
+const NATIVE_APP_SCHEMES = {
+  rider: "com.sahildrive.rider",
+  captain: "com.sahildrive.captain",
+  admin: "com.sahildrive.admin",
+};
+
+function isNativeApp() {
+  try {
+    return Capacitor.isNativePlatform();
+  } catch (_err) {
+    return false;
+  }
+}
+
+function nativeAuthRedirectUrl() {
+  const variant = import.meta.env.VITE_APP_VARIANT || "";
+  const scheme = NATIVE_APP_SCHEMES[variant] || "com.sahildrive.app";
+  return `${scheme}://auth/callback`;
+}
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
@@ -146,12 +169,72 @@ export function AuthProvider({ children }) {
   }
 
   async function signInWithGoogle(redirectPath = "/signin") {
+    if (isNativeApp()) {
+      return signInWithGoogleNative();
+    }
     const redirectTo = `${window.location.origin}${redirectPath}`;
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo },
     });
     return { data, error: error ? { ...error, message: authErrorMessage(error) } : null };
+  }
+
+  // In the APK (Android WebView) Google blocks OAuth with disallowed_useragent,
+  // so open the flow in a Chrome Custom Tab and catch the custom-scheme deep link back.
+  async function signInWithGoogleNative() {
+    const redirectTo = nativeAuthRedirectUrl();
+    const scheme = redirectTo.split("://")[0];
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo, skipBrowserRedirect: true },
+    });
+    if (error) return { data: null, error: { ...error, message: authErrorMessage(error) } };
+    if (!data?.url) return { data: null, error: { message: "تعذر بدء تسجيل الدخول باستخدام Google" } };
+    return new Promise((resolve) => {
+      let settled = false;
+      let urlListener;
+      let finishedListener;
+      const cleanup = async () => {
+        try { await urlListener?.remove(); } catch (_) { /* ignore */ }
+        try { await finishedListener?.remove(); } catch (_) { /* ignore */ }
+      };
+      const finish = async (result) => {
+        if (settled) return;
+        settled = true;
+        await cleanup();
+        try { await CapBrowser.close(); } catch (_) { /* ignore */ }
+        resolve(result);
+      };
+      CapApp.addListener("appUrlOpen", async ({ url }) => {
+        if (!url || !url.startsWith(`${scheme}://`)) return;
+        let result = { data: null, error: null };
+        try {
+          const parsed = new URL(url);
+          const code = parsed.searchParams.get("code");
+          const oauthError = parsed.searchParams.get("error_description") || parsed.searchParams.get("error");
+          if (code) {
+            const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+            if (exchangeError) {
+              result = { data: null, error: { ...exchangeError, message: authErrorMessage(exchangeError) } };
+            }
+          } else if (oauthError) {
+            result = { data: null, error: { message: oauthError } };
+          } else {
+            result = { data: null, error: { message: "تعذر إكمال تسجيل الدخول باستخدام Google" } };
+          }
+        } catch (_err) {
+          result = { data: null, error: { message: "تعذر إكمال تسجيل الدخول باستخدام Google" } };
+        }
+        await finish(result);
+      }).then((listener) => { urlListener = listener; });
+      CapBrowser.addListener("browserFinished", () => {
+        finish({ data: null, error: { message: "لم يكتمل تسجيل الدخول باستخدام Google" } });
+      }).then((listener) => { finishedListener = listener; });
+      CapBrowser.open({ url: data.url }).catch(() => {
+        finish({ data: null, error: { message: "تعذر فتح صفحة تسجيل الدخول" } });
+      });
+    });
   }
 
   async function signUpWithEmail({ fullName, email, phone, password }) {
