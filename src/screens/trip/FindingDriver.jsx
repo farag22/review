@@ -80,8 +80,12 @@ export default function FindingDriver() {
   }
 
   async function handleCancel() {
-    await cancelRide();
-    navigate("/home");
+    try {
+      await cancelRide();
+      navigate("/home");
+    } catch {
+      setExhausted((v) => v);
+    }
   }
 
   return (

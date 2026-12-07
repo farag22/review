@@ -1,3 +1,4 @@
+import { useNavigate, useLocation } from "react-router-dom";
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "./AuthContext";
@@ -40,6 +41,10 @@ const DEFAULT_TYPES = [
 
 export function RideProvider({ children }) {
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const locationPathRef = useRef(location.pathname);
+  locationPathRef.current = location.pathname;
   const [pickup, setPickup] = useState(null);
   const [destination, setDestination] = useState(null);
   const [stops, setStops] = useState([]);
@@ -79,6 +84,38 @@ export function RideProvider({ children }) {
   useEffect(() => {
     activeRideRef.current = activeRide;
   }, [activeRide]);
+
+  // استرجاع الرحلة الجارية لو الراكب قفل التطبيق ورجع (أو رجع للصفحة الرئيسية)
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    let cancelled = false;
+    async function restore() {
+      if (activeRideRef.current) return;
+      const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+      const { data } = await supabase
+        .from("rides")
+        .select("*")
+        .eq("rider_id", user.id)
+        .in("status", ["requested", "accepted", "arriving", "arrived", "in_progress"])
+        .order("requested_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (cancelled || !data || activeRideRef.current) return;
+      if (data.status === "requested" && data.requested_at < since) return;
+      setActiveRide(data);
+      activeRideRef.current = data;
+      setPickup({ lat: data.pickup_lat, lng: data.pickup_lng, label: data.pickup_address || "نقطة الالتقاء", address: data.pickup_address, manual: true });
+      setDestination({ lat: data.dropoff_lat, lng: data.dropoff_lng, label: data.dropoff_address || "الوجهة", address: data.dropoff_address });
+      if (data.driver_id) refreshDriver(data.driver_id);
+      const here = locationPathRef.current;
+      const target = data.status === "requested" ? "/finding-driver" : data.status === "in_progress" ? "/trip-progress" : "/confirm-pickup";
+      if (["/", "/home", "/splash", ""].includes(here) && here !== target) navigate(target, { replace: true });
+    }
+    restore();
+    const onVisible = () => { if (document.visibilityState === "visible") restore(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { cancelled = true; document.removeEventListener("visibilitychange", onVisible); };
+  }, [user?.id]);
 
   async function applyGps(coords, { geocode = true } = {}) {
     if (!coords?.lat || !Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) return;
@@ -351,7 +388,9 @@ export function RideProvider({ children }) {
 
   async function cancelRide() {
     if (activeRide?.id) {
-      await supabase.rpc("rider_cancel_ride", { p_ride_id: activeRide.id });
+      const { error } = await supabase.rpc("rider_cancel_ride", { p_ride_id: activeRide.id });
+      // لو الرحلة اتقفلت قبل كده (مثلاً انتهت) نكمل عادي، غير كده نظهر الخطأ ولا نخفي الرحلة
+      if (error && !/لا يمكن إلغاء الرحلة/.test(error.message || "")) throw new Error(error.message || "تعذر إلغاء الطلب، جرّب تاني");
     }
     setActiveRide(null);
     activeRideRef.current = null;

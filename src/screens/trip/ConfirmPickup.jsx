@@ -130,9 +130,22 @@ export default function ConfirmPickup() {
     }
   }
 
+  const [lateTick, setLateTick] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setLateTick(Date.now()), 20000);
+    return () => clearInterval(t);
+  }, []);
+  const acceptedMs = activeRide?.accepted_at ? new Date(activeRide.accepted_at).getTime() : null;
+  const lateByMin = !arrived && acceptedMs ? Math.floor((lateTick - acceptedMs) / 60000) - Math.max(5, Math.ceil(eta || 0) + 3) : 0;
+  const isLate = lateByMin > 0;
+
   async function handleCancel() {
-    await cancelRide();
-    navigate("/home");
+    try {
+      await cancelRide();
+      navigate("/home");
+    } catch (err) {
+      setError(err.message || "تعذر إلغاء الطلب");
+    }
   }
 
   const name = driver?.full_name || "جاري تحديد السائق";
@@ -238,6 +251,11 @@ export default function ConfirmPickup() {
           <p className="text-[13px] font-semibold mt-0.5">{mapPickup?.label || pickup?.label || "الموقع الحالي"}</p>
         </div>
 
+        {isLate && (
+          <p className="text-[12px] font-bold text-amber-700 bg-amber-50 rounded-lg px-3 py-2 text-center">
+            الكابتن اتأخر عن الوقت المتوقع. تقدر تلغي الطلب في أي وقت قبل بدء الرحلة.
+          </p>
+        )}
         {error && <p className="text-red-500 text-[13px]">{error}</p>}
 
         <div className="grid grid-cols-2 gap-3">
