@@ -39,21 +39,30 @@ export default function ConfirmPickup() {
   useEffect(() => {
     const rideId = activeRide?.id;
     if (!rideId) return undefined;
+    const applyRide = (ride) => {
+      if (!ride) return;
+      setActiveRide(ride);
+      if (ride.status === "in_progress") navigate("/trip-progress");
+      if (ride.status === "completed") navigate("/trip-completed");
+    };
     const channel = supabase
       .channel(`pickup-ride-${rideId}`)
       .on(
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "rides", filter: `id=eq.${rideId}` },
-        (payload) => {
-          const ride = payload.new;
-          if (!ride) return;
-          setActiveRide(ride);
-          if (ride.status === "in_progress") navigate("/trip-progress");
-          if (ride.status === "completed") navigate("/trip-completed");
-        }
+        (payload) => applyRide(payload.new)
       )
       .subscribe();
-    return () => supabase.removeChannel(channel);
+    // احتياط: استطلاع دوري لو فات حدث الوقت الحقيقي (مثلاً الكابتن بدأ الرحلة)
+    const poll = setInterval(async () => {
+      const { data } = await supabase.from("rides").select("*").eq("id", rideId).maybeSingle();
+      if (data && data.status !== "accepted" && data.status !== "arrived") applyRide(data);
+      else if (data) setActiveRide(data);
+    }, 3000);
+    return () => {
+      clearInterval(poll);
+      supabase.removeChannel(channel);
+    };
   }, [activeRide?.id, navigate, setActiveRide]);
 
   const mapPickup = useMemo(
@@ -112,6 +121,11 @@ export default function ConfirmPickup() {
       await updateRideStatus("in_progress");
       navigate("/trip-progress");
     } catch (err) {
+      // الكابتن بدأ الرحلة بالفعل من جهته — نتابع للتتبع بدل إظهار خطأ
+      if (/لا يمكن بدء الرحلة/.test(err?.message || "")) {
+        navigate("/trip-progress");
+        return;
+      }
       setError(err.message || "تعذر بدء الرحلة");
     }
   }
