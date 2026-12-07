@@ -40,6 +40,7 @@ export default function SignIn() {
     setNotice("");
     setLoading(true);
     const { error: authError } = await signInWithGoogle("/signin");
+    setLoading(false);
     if (authError) {
       setLoading(false);
       setError(authError.message || "تعذر تسجيل الدخول باستخدام Google");

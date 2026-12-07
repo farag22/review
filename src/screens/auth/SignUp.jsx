@@ -62,6 +62,7 @@ export default function SignUp() {
     setError("");
     setLoading(true);
     const { error: authError } = await signInWithGoogle("/signup");
+    setLoading(false);
     if (authError) {
       setLoading(false);
       setError(authError.message || "تعذر إنشاء الحساب باستخدام Google");

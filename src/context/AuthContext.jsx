@@ -3,7 +3,7 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { App as CapApp } from "@capacitor/app";
 import { Browser as CapBrowser } from "@capacitor/browser";
-import { supabase } from "../lib/supabase";
+import { supabase, AUTH_STORAGE_KEY } from "../lib/supabase";
 import { isAdminUser } from "../lib/admin";
 import { accountHomePath, clearAuthStorage } from "../lib/session";
 import { registerPush } from "../lib/push";
@@ -197,13 +197,60 @@ export function AuthProvider({ children }) {
     });
     if (error) return { data: null, error: { ...error, message: authErrorMessage(error) } };
     if (!data?.url) return { data: null, error: { message: "تعذر بدء تسجيل الدخول باستخدام Google" } };
+    const withTimeout = (promise, ms, label) =>
+      Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error(label)), ms)),
+      ]);
+
+    // نبادل الكود بجلسة. لو مكتبة supabase علقت، نكلم الـ API مباشرة بنفس الـ PKCE verifier.
+    async function completeWithCode(code) {
+      try {
+        const { error: exchangeError } = await withTimeout(supabase.auth.exchangeCodeForSession(code), 12000, "exchange-timeout");
+        if (!exchangeError) return null;
+      } catch (_) { /* ننتقل للطريقة المباشرة */ }
+      try {
+        const raw = window.localStorage.getItem(`${AUTH_STORAGE_KEY}-code-verifier`) || "";
+        const verifier = raw.split("/")[0];
+        const res = await withTimeout(
+          fetch(`${import.meta.env.VITE_SUPABASE_URL}/auth/v1/token?grant_type=pkce`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", apikey: import.meta.env.VITE_SUPABASE_ANON_KEY },
+            body: JSON.stringify({ auth_code: code, code_verifier: verifier }),
+          }),
+          15000,
+          "token-timeout"
+        );
+        const body = await res.json();
+        if (!res.ok || !body.access_token) {
+          return { message: `تعذر إكمال تسجيل الدخول باستخدام Google (${body.error_description || body.msg || res.status})` };
+        }
+        try {
+          await withTimeout(supabase.auth.setSession({ access_token: body.access_token, refresh_token: body.refresh_token }), 8000, "set-timeout");
+        } catch (_) {
+          // آخر حل: نكتب الجلسة في التخزين ونعيد تحميل الصفحة
+          window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ ...body, expires_at: Math.floor(Date.now() / 1000) + (body.expires_in || 3600) }));
+          window.location.reload();
+        }
+        return null;
+      } catch (err) {
+        return { message: `تعذر إكمال تسجيل الدخول باستخدام Google (${err?.message || "network"})` };
+      }
+    }
+
     return new Promise((resolve) => {
       let settled = false;
       let urlListener;
       let finishedListener;
+      let stateListener;
+      let returnTimer = null;
+      let overallTimer = null;
       const cleanup = async () => {
+        clearTimeout(returnTimer);
+        clearTimeout(overallTimer);
         try { await urlListener?.remove(); } catch (_) { /* ignore */ }
         try { await finishedListener?.remove(); } catch (_) { /* ignore */ }
+        try { await stateListener?.remove(); } catch (_) { /* ignore */ }
       };
       const finish = async (result) => {
         if (settled) return;
@@ -212,18 +259,19 @@ export function AuthProvider({ children }) {
         try { await CapBrowser.close(); } catch (_) { /* ignore */ }
         resolve(result);
       };
-      CapApp.addListener("appUrlOpen", async ({ url }) => {
-        if (!url || !url.startsWith(`${scheme}://`)) return;
+      let handling = false;
+      const handleUrl = async (url) => {
+        if (!url || !url.startsWith(`${scheme}://`) || handling) return;
+        handling = true;
+        clearTimeout(returnTimer);
         let result = { data: null, error: null };
         try {
           const parsed = new URL(url);
           const code = parsed.searchParams.get("code");
           const oauthError = parsed.searchParams.get("error_description") || parsed.searchParams.get("error");
           if (code) {
-            const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
-            if (exchangeError) {
-              result = { data: null, error: { ...exchangeError, message: authErrorMessage(exchangeError) } };
-            }
+            const err = await completeWithCode(code);
+            if (err) result = { data: null, error: err };
           } else if (oauthError) {
             result = { data: null, error: { message: oauthError } };
           } else {
@@ -233,18 +281,30 @@ export function AuthProvider({ children }) {
           result = { data: null, error: { message: "تعذر إكمال تسجيل الدخول باستخدام Google" } };
         }
         await finish(result);
-      }).then((listener) => { urlListener = listener; });
+      };
+      CapApp.addListener("appUrlOpen", ({ url }) => handleUrl(url)).then((l) => { urlListener = l; });
+      // لو رجعنا للتطبيق ومفيش رابط وصل خلال 12 ثانية، نوقف الدوران برسالة واضحة
+      let leftApp = false;
+      CapApp.addListener("appStateChange", ({ isActive }) => {
+        if (!isActive) { leftApp = true; return; }
+        if (leftApp && !handling) {
+          clearTimeout(returnTimer);
+          returnTimer = setTimeout(() => {
+            if (!handling) finish({ data: null, error: { message: "ما وصلش رد من Google. جرّب تاني" } });
+          }, 12000);
+        }
+      }).then((l) => { stateListener = l; });
+      overallTimer = setTimeout(() => {
+        if (!handling) finish({ data: null, error: { message: "لم يكتمل تسجيل الدخول باستخدام Google" } });
+      }, 3 * 60 * 1000);
       CapBrowser.addListener("browserFinished", () => {
-        finish({ data: null, error: { message: "لم يكتمل تسجيل الدخول باستخدام Google" } });
-      }).then((listener) => { finishedListener = listener; });
-      // لو الـ Custom Tab ما فتحش، نفتح الرابط في متصفح الموبايل نفسه (الـ APK بيحول أي رابط خارجي للمتصفح)
-      // والرجوع بيتم بنفس الرابط العميق.
+        setTimeout(() => {
+          if (!handling) finish({ data: null, error: { message: "لم يكتمل تسجيل الدخول باستخدام Google" } });
+        }, 4000);
+      }).then((l) => { finishedListener = l; });
       const openExternally = () => {
         try {
           window.location.href = data.url;
-          setTimeout(() => {
-            finish({ data: null, error: { message: "لم يكتمل تسجيل الدخول باستخدام Google" } });
-          }, 5 * 60 * 1000);
         } catch (_) {
           finish({ data: null, error: { message: "تعذر فتح صفحة تسجيل الدخول" } });
         }
