@@ -6,7 +6,7 @@ import { formatEgp } from "../../lib/geo";
 const DEFAULT_FORM = {
   passenger_base: 8, passenger_per_km: 4, passenger_per_min: 0.75, passenger_min_fare: 20,
   captain_base: 6, captain_per_km: 3, captain_per_min: 0.5,
-  commission_mode: "percent", commission_value: 15,
+  commission_mode: "percent", commission_value: 10,
   booking_fee_enabled: false, booking_fee: 0,
   waiting_fee_enabled: false, waiting_fee_per_min: 0,
   cancellation_fee_enabled: false, cancellation_fee: 0,
@@ -95,7 +95,7 @@ export default function PricingSettings() {
 
   async function addVehicleRule() {
     const rideType = prompt("نوع المركبة (economy / comfort / tuktuk / motorcycle)", "economy");
-    const value = Number(prompt("قيمة العمولة بالنسبة المئوية", "15"));
+    const value = Number(prompt("قيمة العمولة بالنسبة المئوية", "10"));
     if (!rideType || !Number.isFinite(value) || value < 0) return;
     const { data, error: ruleError } = await supabase.from("pricing_vehicle_rules").insert({ ride_type: rideType, commission_mode: "percent", commission_value: value, active: true }).select().single();
     if (ruleError) setError(ruleError.message); else setVehicleRules((rows) => [data, ...rows]);
