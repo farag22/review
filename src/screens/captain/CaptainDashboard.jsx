@@ -56,6 +56,8 @@ export default function CaptainDashboard() {
     loading,
     location,
     pendingRides,
+    offerExpiry,
+    declineRide,
     activeRide,
     error,
     todayEarnings,
@@ -317,7 +319,7 @@ export default function CaptainDashboard() {
 
         {online && pendingRides.length === 0 && (
           <p className="text-[13px] text-ink/50 bg-white rounded-2xl p-4">
-            لا توجد رحلات معلقة مطابقة لنوع مركبتك حالياً.
+            مفيش طلب عندك دلوقتي. الطلب بيوصل لأقرب كابتن الأول، ولو مردش بيروح للي بعده.
           </p>
         )}
 
@@ -354,13 +356,23 @@ export default function CaptainDashboard() {
                   <span>{formatEgp(ride.fare)}</span>
                   {toPickup != null && <span>يبعد {formatDistance(toPickup)}</span>}
                 </div>
-                <button
-                  disabled={busyId === ride.id || Boolean(activeRide)}
-                  onClick={() => handleAccept(ride)}
-                  className="w-full h-11 rounded-xl bg-brand-600 text-white font-bold text-[13px] disabled:opacity-40"
-                >
-                  {busyId === ride.id ? "جاري القبول..." : "قبول الطلب"}
-                </button>
+                <OfferTimer expiresAt={offerExpiry?.[ride.id]} />
+                <div className="flex gap-2">
+                  <button
+                    disabled={busyId === ride.id || Boolean(activeRide)}
+                    onClick={() => handleAccept(ride)}
+                    className="flex-1 h-11 rounded-xl bg-brand-600 text-white font-bold text-[13px] disabled:opacity-40"
+                  >
+                    {busyId === ride.id ? "جاري القبول..." : "قبول الطلب"}
+                  </button>
+                  <button
+                    disabled={busyId === ride.id}
+                    onClick={() => declineRide(ride)}
+                    className="px-5 h-11 rounded-xl border border-red-200 text-red-500 font-bold text-[13px]"
+                  >
+                    رفض
+                  </button>
+                </div>
               </div>
             );
           })}
@@ -375,4 +387,19 @@ function statusLabel(status) {
   if (status === "arrived") return "وصلت لموقع الراكب";
   if (status === "in_progress") return "الرحلة جارية";
   return status;
+}
+
+function OfferTimer({ expiresAt }) {
+  const [now, setNow] = React.useState(Date.now());
+  React.useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, []);
+  if (!expiresAt) return null;
+  const left = Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now) / 1000));
+  return (
+    <p className="text-[12px] font-bold text-amber-700 bg-amber-50 rounded-lg px-3 py-2 text-center">
+      الطلب ده عندك أنت دلوقتي · باقي {left} ثانية، وبعدها يروح لكابتن تاني
+    </p>
+  );
 }

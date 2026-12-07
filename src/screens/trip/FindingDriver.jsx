@@ -60,6 +60,10 @@ export default function FindingDriver() {
     const poll = setInterval(async () => {
       const { data } = await supabase.from("rides").select("*").eq("id", rideId).maybeSingle();
       if (data) maybeAdvance(data);
+      if (data && data.status === "requested") {
+        const { data: st } = await supabase.rpc("ride_dispatch_state", { p_ride_id: rideId });
+        if (!done) setExhausted(st?.state === "exhausted");
+      }
     }, 2500);
 
     return () => {
@@ -68,6 +72,12 @@ export default function FindingDriver() {
       supabase.removeChannel(channel);
     };
   }, [activeRide?.id]);
+
+  const [exhausted, setExhausted] = useState(false);
+  async function handleRetry() {
+    setExhausted(false);
+    await supabase.rpc("rider_retry_dispatch", { p_ride_id: activeRide?.id });
+  }
 
   async function handleCancel() {
     await cancelRide();
@@ -94,8 +104,14 @@ export default function FindingDriver() {
       <div className="ride-live-sheet bg-white rounded-t-3xl px-6 pt-5 pb-8 shadow-[0_-8px_24px_rgba(0,0,0,0.06)]">
         <RideStageBar status={status} />
         <p className="text-center font-extrabold text-[16px] mt-4">
-          {status === "accepted" ? "تم العثور على سائق" : "جاري البحث عن سائق قريب"}
+          {status === "accepted" ? "تم العثور على سائق" : exhausted ? "مفيش كابتن متاح دلوقتي" : "طلبك وصل لأقرب كابتن"}
         </p>
+        {exhausted ? (
+          <>
+            <p className="text-center text-ink/55 text-[12px] mt-1">الكباتن القريبين مردوش. جرّب تاني أو ألغي الطلب.</p>
+            <button onClick={handleRetry} className="w-full h-12 rounded-2xl bg-brand-600 text-white font-bold text-[14px] mt-4">حاول تاني</button>
+          </>
+        ) : null}
         <p className="text-center text-ink/50 text-[13px] mt-1">
           {selectedRide?.label || "رحلتك"} · {destination?.label || ""}
         </p>

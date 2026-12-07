@@ -74,7 +74,7 @@ Deno.serve(async (req) => {
     if (req.headers.get("x-push-secret") !== PUSH_SECRET) {
       return new Response("forbidden", { status: 403 });
     }
-    const { type, ride_id, status } = await req.json();
+    const { type, ride_id, status, driver_id } = await req.json();
     const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const { data: ride } = await supabase.from("rides").select("id, rider_id, driver_id, ride_type, pickup_address, fare").eq("id", ride_id).single();
     if (!ride) return new Response("no ride", { status: 404 });
@@ -83,9 +83,9 @@ Deno.serve(async (req) => {
     let title = "Sahil Drive";
     let body = "";
     if (type === "ride_requested") {
-      const { data: drivers } = await supabase.from("drivers")
-        .select("user_id").eq("is_online", true).eq("status", "approved").eq("locked", false)
-        .eq("ride_type", ride.ride_type);
+      // Nearest-first dispatch: push only the captain whose turn it is.
+      if (!driver_id) return new Response("no target captain", { status: 200 });
+      const { data: drivers } = await supabase.from("drivers").select("user_id").eq("id", driver_id).eq("is_online", true);
       const ids = (drivers || []).map((d) => d.user_id).filter(Boolean);
       if (ids.length === 0) return new Response("no captains", { status: 200 });
       const { data: rows } = await supabase.from("device_tokens").select("token").in("user_id", ids);

@@ -55,6 +55,7 @@ export function CaptainProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [location, setLocation] = useState(null);
   const [pendingRides, setPendingRides] = useState([]);
+  const [offerExpiry, setOfferExpiry] = useState({});
   const [activeRide, setActiveRide] = useState(null);
   const [tripStartedCue, setTripStartedCue] = useState(false);
   const prevRideStatusRef = useRef({ id: null, status: null });
@@ -258,8 +259,11 @@ export function CaptainProvider({ children }) {
       .order("requested_at", { ascending: false })
       .limit(20);
     if (current.ride_type) query = query.eq("ride_type", current.ride_type);
+    await supabase.rpc("dispatch_tick");
     const { data } = await query;
     setPendingRides(data || []);
+    const { data: offers } = await supabase.from("ride_dispatch").select("ride_id, expires_at").eq("driver_id", current.id).eq("status", "offered");
+    setOfferExpiry(Object.fromEntries((offers || []).map((o) => [o.ride_id, o.expires_at])));
     await refreshTodayEarnings(current);
   }
 
@@ -347,7 +351,7 @@ export function CaptainProvider({ children }) {
       )
       .subscribe();
 
-    const poll = setInterval(refreshPendingAndActive, 4000);
+    const poll = setInterval(refreshPendingAndActive, 3000);
     return () => {
       clearInterval(poll);
       supabase.removeChannel(channel);
@@ -452,6 +456,11 @@ export function CaptainProvider({ children }) {
     return data;
   }
 
+  async function declineRide(ride) {
+    setPendingRides((list) => list.filter((r) => r.id !== ride.id));
+    await supabase.rpc("captain_decline_ride", { p_ride_id: ride.id });
+  }
+
   async function updateActiveStatus(status) {
     if (!activeRide?.id || !driver?.id) return null;
     if (!["arrived", "in_progress", "completed", "cancelled"].includes(status)) {
@@ -552,6 +561,8 @@ export function CaptainProvider({ children }) {
     loading,
     location,
     pendingRides,
+    offerExpiry,
+    declineRide,
     activeRide,
     tripStartedCue,
     route,
