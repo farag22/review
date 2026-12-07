@@ -154,18 +154,20 @@ export default function AdminDashboard() {
     }
   }
 
-  async function toggleDriver(driver) {
+  async function setDriverStatus(driver, status) {
     setBusyId(driver.id);
+    const fields = { status };
+    if (status !== "approved") fields.is_online = false;
     const { error: err } = await supabase
       .from("drivers")
-      .update({ is_online: !driver.is_online })
+      .update(fields)
       .eq("id", driver.id);
     setBusyId(null);
     if (err) {
       setError(err.message);
       return;
     }
-    setDrivers((list) => list.map((d) => (d.id === driver.id ? { ...d, is_online: !d.is_online } : d)));
+    setDrivers((list) => list.map((d) => (d.id === driver.id ? { ...d, ...fields } : d)));
   }
 
   async function cancelRide(ride) {
@@ -349,25 +351,48 @@ export default function AdminDashboard() {
                     {d.phone || "بدون هاتف"} · {d.car_model || "مركبة"} {d.plate_number ? `· ${d.plate_number}` : ""}
                   </p>
                 </div>
-                <span
-                  className={`text-[11px] font-bold px-2 py-1 rounded-lg ${
-                    d.is_online ? "bg-brand-50 text-brand-700" : "bg-sand text-ink/50"
-                  }`}
-                >
-                  {d.is_online ? "متصل" : "غير متصل"}
-                </span>
+                <div className="flex flex-col items-end gap-1">
+                  <span
+                    className={`text-[11px] font-bold px-2 py-1 rounded-lg ${
+                      d.is_online ? "bg-brand-50 text-brand-700" : "bg-sand text-ink/50"
+                    }`}
+                  >
+                    {d.is_online ? "متصل" : "غير متصل"}
+                  </span>
+                  <span
+                    className={`text-[11px] font-bold px-2 py-1 rounded-lg ${
+                      d.status === "approved"
+                        ? "bg-brand-50 text-brand-700"
+                        : d.status === "suspended"
+                          ? "bg-red-50 text-red-600"
+                          : "bg-amber-50 text-amber-700"
+                    }`}
+                  >
+                    {d.status === "approved" ? "معتمد" : d.status === "suspended" ? "موقوف" : "معلق"}
+                  </span>
+                </div>
               </div>
               <div className="flex items-center justify-between text-[12px] text-ink/50">
                 <span>{TYPE_LABELS[d.ride_type] || d.ride_type || "بدون نوع"}</span>
                 <span>{d.rating ? `★ ${d.rating}` : ""}</span>
               </div>
-              <button
-                disabled={busyId === d.id}
-                onClick={() => toggleDriver(d)}
-                className="w-full h-10 rounded-xl border border-black/10 text-[13px] font-bold"
-              >
-                {d.is_online ? "تحويل لغير متصل" : "تحويل لمتصل"}
-              </button>
+              {d.status === "approved" ? (
+                <button
+                  disabled={busyId === d.id}
+                  onClick={() => setDriverStatus(d, "suspended")}
+                  className="w-full h-10 rounded-xl border border-red-200 text-red-600 text-[13px] font-bold"
+                >
+                  إيقاف الكابتن
+                </button>
+              ) : (
+                <button
+                  disabled={busyId === d.id}
+                  onClick={() => setDriverStatus(d, "approved")}
+                  className="w-full h-10 rounded-xl bg-brand-600 text-white text-[13px] font-bold"
+                >
+                  {d.status === "suspended" ? "إعادة تفعيل الكابتن" : "اعتماد الكابتن"}
+                </button>
+              )}
             </div>
           ))}
         </div>

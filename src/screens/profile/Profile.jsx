@@ -242,10 +242,15 @@ export default function Profile() {
 
         {panel === PANEL.help ? (
           <InfoCard title="المساعدة">
-            <p>للاستفسار عن رحلة أو مشكلة في الحساب راسل الدعم من خلال صندوق الوارد أو عبر البريد.</p>
-            <p className="mt-2 text-white/50" dir="ltr">
-              support@sahildrive.app
-            </p>
+            <p>للاستفسار عن رحلة أو مشكلة في الحساب راسل الدعم على واتساب.</p>
+            <a
+              href="https://wa.me/201003454288"
+              target="_blank"
+              rel="noreferrer"
+              className="mt-4 h-12 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-200 font-bold flex items-center justify-center"
+            >
+              تواصل مع الدعم واتساب
+            </a>
           </InfoCard>
         ) : null}
 

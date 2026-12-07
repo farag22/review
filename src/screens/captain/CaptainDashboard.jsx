@@ -169,6 +169,13 @@ export default function CaptainDashboard() {
       </div>
 
       <div className="px-5 mt-4">
+        {driver?.status !== "approved" ? (
+          <div className="w-full rounded-2xl bg-amber-50 border border-amber-200 p-4 text-center">
+            <p className="font-extrabold text-[15px] text-amber-700">حسابك قيد مراجعة الإدارة</p>
+            <p className="text-[12px] text-amber-600/80 mt-1">هتقدر تتصل وتستقبل رحلات بعد اعتماد حسابك</p>
+          </div>
+        ) : (
+          <>
         <button
           onClick={toggleOnline}
           disabled={locked}
@@ -193,6 +200,9 @@ export default function CaptainDashboard() {
               ? `موقعك يُحدَّث على الخريطة · ${location?.lat?.toFixed(4)}, ${location?.lng?.toFixed(4)}`
               : "اتصل لاستقبال الطلبات المطابقة لنوع مركبتك"}
         </p>
+      </div>
+          </>
+        )}
       </div>
 
       <div className="px-5 mt-4">

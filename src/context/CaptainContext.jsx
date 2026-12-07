@@ -30,7 +30,7 @@ const CaptainContext = createContext(null);
 const ACTIVE_STATUSES = ["accepted", "arrived", "in_progress"];
 
 const DRIVER_FIELDS =
-  "id, user_id, full_name, phone, car_model, plate_number, rating, is_online, ride_type, lat, lng, debt, locked, locked_at, created_at";
+  "id, user_id, full_name, phone, car_model, plate_number, rating, is_online, status, ride_type, lat, lng, debt, locked, locked_at, created_at";
 
 async function fetchDriverRow(userId) {
   if (!userId) return { data: null, error: null };
@@ -385,6 +385,10 @@ export function CaptainProvider({ children }) {
 
   async function toggleOnline() {
     setError("");
+    if (driver?.status !== "approved") {
+      setError("حسابك قيد مراجعة الإدارة، هتقدر تستقبل رحلات بعد الاعتماد");
+      return;
+    }
     if (isCaptainLocked(driver)) {
       setError(CAPTAIN_LOCKED_MSG);
       return;
