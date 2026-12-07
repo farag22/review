@@ -58,6 +58,24 @@ export function RideProvider({ children }) {
   const activeRideRef = useRef(null);
   const lastGeoRef = useRef({ lat: null, lng: null, at: 0 });
 
+  // نشارك موقع الراكب الحي مع الكابتن أثناء الطلب والاقتراب (يتوقف عند بدء الرحلة)
+  const liveShareStatus = activeRide?.status;
+  const liveShareId = activeRide?.id;
+  useEffect(() => {
+    if (!liveShareId || !["requested", "accepted", "arrived"].includes(liveShareStatus)) return undefined;
+    let last = 0;
+    const stop = watchPosition(
+      (coords) => {
+        const now = Date.now();
+        if (now - last < 5000 || coords?.lat == null) return;
+        last = now;
+        supabase.rpc("rider_update_live_location", { p_ride_id: liveShareId, p_lat: coords.lat, p_lng: coords.lng }).then(() => {}, () => {});
+      },
+      () => {}
+    );
+    return stop;
+  }, [liveShareId, liveShareStatus]);
+
   useEffect(() => {
     activeRideRef.current = activeRide;
   }, [activeRide]);

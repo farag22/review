@@ -4,6 +4,7 @@ import MapView from "../../components/MapView";
 import RideLiveOverlay from "../../components/RideLiveOverlay";
 import { PrimaryButton } from "../../components/ui";
 import { useCaptain } from "../../context/CaptainContext";
+import { riderLivePin } from "./CaptainDashboard";
 import { appCommission, captainNet } from "../../lib/finance";
 import { formatDistance, formatEgp, formatMinutes, haversineKm } from "../../lib/geo";
 
@@ -104,6 +105,7 @@ export default function CaptainActiveRide() {
           destination={destination}
           driver={location}
           userLocation={location}
+          ridePins={activeRide.status !== "in_progress" && riderLivePin(activeRide) ? [riderLivePin(activeRide)] : []}
           path={route?.path}
           routeInfo={route}
           showRecenter

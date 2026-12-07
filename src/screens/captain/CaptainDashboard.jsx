@@ -6,7 +6,7 @@ import { PrimaryButton } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { useCaptain } from "../../context/CaptainContext";
 import { CAPTAIN_DEBT_LIMIT, CAPTAIN_LOCKED_MSG } from "../../lib/finance";
-import { formatDistance, formatEgp, haversineKm } from "../../lib/geo";
+import { formatDistance, formatEgp, formatMinutes, getRoute, haversineKm } from "../../lib/geo";
 
 const TYPE_LABELS = {
   economy: "عربية عادية",
@@ -16,6 +16,44 @@ const TYPE_LABELS = {
   motorcycle: "موتوسيكل",
   scooter: "سكوتر",
 };
+
+export function riderLivePin(ride) {
+  if (!ride || ride.rider_live_lat == null || ride.rider_live_lng == null || !ride.rider_live_at) return null;
+  if (Date.now() - new Date(ride.rider_live_at).getTime() > 120000) return null;
+  return { id: `live-${ride.id}`, lat: ride.rider_live_lat, lng: ride.rider_live_lng, label: "الراكب" };
+}
+
+function PendingRideMap({ ride, location }) {
+  const [route, setRoute] = useState(null);
+  const lat = location?.lat != null ? Number(location.lat).toFixed(3) : null;
+  const lng = location?.lng != null ? Number(location.lng).toFixed(3) : null;
+  useEffect(() => {
+    if (lat == null || ride.pickup_lat == null) { setRoute(null); return undefined; }
+    let cancelled = false;
+    getRoute({ lat: Number(lat), lng: Number(lng) }, { lat: ride.pickup_lat, lng: ride.pickup_lng }).then((r) => {
+      if (!cancelled) setRoute(r);
+    });
+    return () => { cancelled = true; };
+  }, [lat, lng, ride.pickup_lat, ride.pickup_lng]);
+  if (ride.pickup_lat == null || ride.pickup_lng == null) return null;
+  return (
+    <div className="space-y-2">
+      <MapView
+        height="170px"
+        pickup={{ lat: ride.pickup_lat, lng: ride.pickup_lng }}
+        ridePins={riderLivePin(ride) ? [riderLivePin(ride)] : []}
+        driver={location?.lat != null ? location : undefined}
+        path={route?.path}
+        interactive
+        showControls={false}
+      />
+      <p className="text-[12px] text-ink/60">
+        {riderLivePin(ride) ? "الدبوس \"الراكب\" هو موقعه الحي دلوقتي، ونقطة الاستلام اللي حددها هي العلامة التانية" : "موقع الراكب على الخريطة (نقطة الاستلام اللي حددها وقت الطلب)"}
+        {route ? ` · الطريق ${formatDistance(route.distanceKm)} · حوالي ${formatMinutes(route.durationMin)}` : ""}
+      </p>
+    </div>
+  );
+}
 
 export default function CaptainDashboard() {
   const navigate = useNavigate();
@@ -317,6 +355,7 @@ export default function CaptainDashboard() {
                     {TYPE_LABELS[ride.ride_type] || ride.ride_type}
                   </span>
                 </div>
+                <PendingRideMap ride={ride} location={location} />
                 <div className="flex items-center justify-between text-[12px] text-ink/55">
                   <span>{formatDistance(Number(km) || 0)}</span>
                   <span>{formatEgp(ride.fare)}</span>
